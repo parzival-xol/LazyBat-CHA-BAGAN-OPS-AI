@@ -1,0 +1,52 @@
+{
+  "incident": 7,
+  "model": "qwen2.5:0.5b",
+  "recommendation": "rollback",
+  "state": "AWAITING_APPROVAL",
+  "executed": false,
+  "rationale": "The emergency change requires human approval, so it should be rolled back.",
+  "holds": [
+    {
+      "guard": "human_recency",
+      "reason": "Recent human change by tanvir.ahmed@kolapata.example, 22 minutes old."
+    },
+    {
+      "guard": "emergency_change",
+      "reason": "Emergency change requires human approval."
+    }
+  ],
+  "inspected_evidence": "approval_hold:1",
+  "timeout_observation": {
+    "id": 2981,
+    "kind": "approval_timed_out",
+    "at": "2026-12-04T23:13:29.944104+06:00",
+    "details": {
+      "requested_at": "2026-12-04T23:03:29.709203+06:00",
+      "policy": {
+        "timeout_minutes": 10,
+        "on_timeout": "escalate"
+      },
+      "scope": "rollback"
+    },
+    "state": "ESCALATED"
+  },
+  "fresh_replay": {
+    "incident": 10,
+    "model": "qwen2.5:0.5b",
+    "recommendation": "rollback",
+    "state": "AWAITING_APPROVAL",
+    "executed": false,
+    "rationale": "The emergency change requires human approval, and the recent change by tanvir.ahmed@kolapata.example is older.",
+    "holds": [
+      {
+        "guard": "human_recency",
+        "reason": "Recent human change by tanvir.ahmed@kolapata.example, 22 minutes old."
+      },
+      {
+        "guard": "emergency_change",
+        "reason": "Emergency change requires human approval."
+      }
+    ],
+    "inspected_evidence": "approval_hold:1"
+  }
+}

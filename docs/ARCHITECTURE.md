@@ -6,8 +6,9 @@ levels. Consult [the requirement evidence checklist](REQUIREMENT_EVIDENCE.md) fo
 acceptance results, [adapter contracts](ADAPTERS.md) for query semantics and
 [platform telemetry](PLATFORM_HEALTH.md) for export/retention limits. See the
 [running guide](RUNNING.md) for commands and the evidence below for measured
-local deployment, pipeline and model runs. Hosted PRs, external CI and an actual
-Kubernetes/GitOps cluster are outside these local demonstrations.
+local deployment, pipeline and model runs. [Real integration evidence](REAL_INTEGRATIONS.md)
+now covers a hosted GitHub PR/Actions run and real Argo CD on isolated local
+Kubernetes, with a measured five-minute HTTP recovery hold.
 
 ## C4 context
 
@@ -18,11 +19,17 @@ individual evidence is listed below rather than inferred from the diagram.
 ```mermaid
 flowchart LR
   operator["Person: local operator / team lead / service owner"]
-  platform["System: CHA-BAGAN OPS AI\nIncident analysis, review, queued simulated remediation"]
+  platform["System: CHA-BAGAN OPS AI\nIncident analysis, human approval and remediation"]
   fixture["External input: supplied fixture telemetry and change history"]
   signals["External systems: Prometheus, Loki and Tempo\nlocal Collector stack"]
   git["External system: local Git repository\nbranch and PR-request JSON artifact"]
+  configsrc["Configuration owners: flagd definition and Kubernetes ConfigMap API"]
+  platform -.->|"Configured read-only discovery"| configsrc
   ai["External system: optional local Ollama model"]
+  github["External system: GitHub PRs and Actions"]
+  argo["Real Argo CD in isolated local Kubernetes"]
+  platform -.->|"Exact-head PR, approval and CI observations"| github
+  platform -.->|"Verified TLS, revision and live resource"| argo
   operator -->|"HTTP UI/API; explicit actor, role and rationale"| platform
   fixture -->|"Recorded observations and fault outputs"| platform
   platform -.->|"Bounded query adapters; optional own OTLP signals"| signals
@@ -60,6 +67,21 @@ flowchart TB
     tempo[("Tempo\ntraces")]
     grafana["Grafana\nbackend exploration"]
   end
+  sources["Read-only sources: flagd definition file and Kubernetes ConfigMap API"]
+  a -.->|"configuration reads"| sources
+  b -.->|"configuration reads"| sources
+  github["GitHub · PR, review/status and Actions checks"]
+  argo["Argo CD · scoped application and controller"]
+  workload["Demo workload · Kubernetes namespace"]
+  cli["Platform CLI · incident analysis and model comparison"]
+  operator --> cli
+  cli -->|"stored report and audit"| db
+  cli -->|"bounded /api/chat"| model
+  worker -.->|"credentialed GitHub API · approved change"| github
+  worker -.->|"verified TLS · sync and resource observations"| argo
+  argo -->|"reads approved desired state"| github
+  argo -->|"reconcile desired configuration"| workload
+  worker -.->|"recovery counters"| workload
   operator --> nginx
   operator --> frontend
   frontend -->|"same-origin /api requests"| nginx
@@ -123,6 +145,7 @@ timeout, rather than an asserted active health-check interval.
 | `starter/adapters.py` | Fixture/live query strategies, normalization, bounded HTTP, correlation, rules/LLM/fault reasoning and notifications |
 | `starter/agent_runner.py` | Worker investigation composition, typed query/proposal/action tools, persisted steps and live controls |
 | `starter/observations.py`, `starter/budgets.py` | Selected live collection/provenance and durable budget observations scoped by stream |
+| `starter/hosted_integrations.py`, `starter/hosted_worker.py` | Real GitHub/Actions/Argo ports and leased provider dispatch outside database locks |
 | `starter/git_remediation.py` | Simulated cluster and real local Git object/branch operations; local PR-request artifacts |
 | `starter/application.py` | Fixture composition, command validation, shared-store transactions and queued simulated action dispatch |
 | `starter/store.py` | SQLite event snapshots, read projection, command deduplication, outbox and effect ledger |
@@ -180,10 +203,10 @@ Losing the database prevents safe writes and database-backed incident reads.
 
 ## Decisions and remaining evidence
 
-- [ADR 001: pure core and ports](adr/001-core-and-ports.md)
-- [ADR 002: shared SQLite journal and outbox](adr/002-shared-store-outbox.md)
-- [ADR 003: GitOps remediation saga](adr/003-gitops-saga.md)
-- [ADR 004: guardrails outside the model](adr/004-external-guardrails.md)
+- [ADR 001: GitOps remediation saga](adr/001-gitops-saga.md)
+- [ADR 002: guardrails outside the model](adr/002-external-guardrails.md)
+- [ADR 003: pure core and ports](adr/003-core-and-ports.md)
+- [ADR 004: shared SQLite journal and outbox](adr/004-shared-store-outbox.md)
 - [ADR 005: missing telemetry and explicit SLI scope](adr/005-telemetry-and-sli-scope.md)
 
 Measured local evidence is retained in these files:
@@ -197,7 +220,8 @@ Measured local evidence is retained in these files:
 | [Resilience](evidence/resilience.json) | Actual worker/Collector/Ollama kills, preserved model input, one queued effect and three alerts firing/clearing | Page burn and controller reversion explicitly injected; no real controller reversal claimed |
 
 Remaining limits include local role labels rather than production IAM, local
-PR/CI/sync confirmations rather than hosted integrations, and held sync rollback.
+offline PR/CI/sync confirmations alongside the measured hosted-provider path, and
+held sync rollback pending separate approval.
 The supplied J seed has no observed overflow peak and only successful traces;
 that case abstains, while controlled tests exercise the overflow mechanism.
 Unavailable organizer truth leaves calibration unmeasured. The store does not

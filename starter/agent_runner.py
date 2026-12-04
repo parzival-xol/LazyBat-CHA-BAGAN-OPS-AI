@@ -74,19 +74,21 @@ def investigate(app, incident_id, data, config, payload, previous=None, job_key=
         return dict(attribution=cause if proof else None,requires_operator=True,corroborated=proof)
     def propose(args):
         current=app.get(incident_id)
+        decision_input=context(current)
         token_charge=0
         if config.get('reasoning',{}).get('adapter')=='llm':
-            token_charge=len(json.dumps(context(current)).encode())+1024+768
+            token_charge=len(json.dumps(decision_input).encode())+1024+768
             if sum(s.get('tokens',0) for s in trajectory)+token_charge>config['budgets']['max_tokens']:
                 raise BudgetExceeded('Insufficient remaining token budget for the bounded LLM call.')
         with app.health.span('recovery_comparison',kind='llm'):
-            comparison=ports['reasoning'].decide(context(current))
+            comparison=ports['reasoning'].decide(decision_input)
         degraded=getattr(ports['reasoning'],'degraded',False)
         with app.store.transaction() as db:
             fence(db)
             saved=app.store.get(incident_id,db)
             saved['reasoning']=dict(status='NEEDS_REVIEW' if degraded else 'COMPLETE',
                 adapter=config.get('reasoning',{}).get('adapter','rules'),comparison=comparison,
+                input=decision_input,model=getattr(ports['reasoning'],'model',None),fallback='rules' if degraded else None,
                 failure=getattr(ports['reasoning'],'last_error',None),
                 tokens=getattr(ports['reasoning'],'last_usage',None),
                 rejected_response=getattr(ports['reasoning'],'last_raw',None) if degraded else None)
@@ -156,7 +158,11 @@ def investigate(app, incident_id, data, config, payload, previous=None, job_key=
             controls['approved_digests']=[digest(dict(tool='apply_simulated_action',arguments=args))]
         return controls
     def outputs():
-        if payload.get('safe_action')=='refresh':
+        if report.get('operator_corrections') and report.get('state')=='NEEDS_REVIEW' and not report.get('operator_corrections_reviewed'):
+            correction=report['operator_corrections'][-1]
+            question=f"Previous operator correction: {correction['correction']}. Does the current evidence address this correction?"
+            steps=[('ask_operator',dict(question=question))]
+        elif payload.get('safe_action')=='refresh':
             steps=[('query_metrics',dict(expression=expression(config,'metrics'))),
                    ('refresh',dict(target='payments-api',dry_run=False,idempotency_key=f'agent:{incident_id}:refresh')),
                    ('query_metrics',dict(expression=expression(config,'metrics')))]

@@ -1,0 +1,52 @@
+{
+  "pr": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/pull/3",
+  "head": "75d438fd222b7e5801373ff5314e4589c27b4721",
+  "base": "hackathon/integration-lab",
+  "state": "open",
+  "checks": [
+    {
+      "name": "check",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "75d438fd222b7e5801373ff5314e4589c27b4721",
+      "html_url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370798387/job/145172846670"
+    },
+    {
+      "name": "frontend",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "75d438fd222b7e5801373ff5314e4589c27b4721",
+      "html_url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370798387/job/145172846128"
+    },
+    {
+      "name": "frontend",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "75d438fd222b7e5801373ff5314e4589c27b4721",
+      "html_url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370788874/job/145172809791"
+    },
+    {
+      "name": "check",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "75d438fd222b7e5801373ff5314e4589c27b4721",
+      "html_url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370788874/job/145172809229"
+    }
+  ],
+  "ci_gate": {
+    "revision": "75d438fd222b7e5801373ff5314e4589c27b4721",
+    "checks": [
+      {
+        "name": "check",
+        "id": 145172846670,
+        "url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370798387/job/145172846670"
+      },
+      {
+        "name": "frontend",
+        "id": 145172846128,
+        "url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370798387/job/145172846128"
+      }
+    ],
+    "source": "github-actions"
+  }
+}

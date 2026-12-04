@@ -53,3 +53,7 @@ accuracy target. [Resilience evidence](../evidence/resilience.json) distinguishe
 actual worker/Collector/model kills from deliberately injected burn and controller
 conditions, and records all three alerts firing and clearing. Stored observed
 budget coverage remains explicit; no complete 30-day traffic history is claimed.
+
+## Alternatives considered
+
+Zero-filling scrape gaps can hide outages. Combining upstream attempts, canaries and customer requests into one denominator obscures retry amplification and isolates neither canary failures nor load shedding. Separate series require more counters and can legitimately produce unknown results.

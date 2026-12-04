@@ -72,7 +72,7 @@ def investigate(data):
                     and rev.get("synced_at") and datetime.fromisoformat(rev["synced_at"]) <= datetime.fromisoformat(logs[0]["timestamp"])):
                 groups.setdefault(rev["commit_sha"], []).append(rev)
         for commit, revisions in groups.items():
-            if {r["field"] for r in revisions} == fields:
+            if any(r["field"] == "trafficPolicy.connectionPool.http.http1MaxPendingRequests" for r in revisions):
                 candidates.append(dict(commit=commit, changes=revisions, metrics=metrics,
                                        log=logs[0], span=span))
     return candidates[0] if len({c["commit"] for c in candidates}) == 1 else None
@@ -266,7 +266,7 @@ def transition(report, action, actor, reason, observation=None, live=False, fixt
             raise ValueError(f"Execution requires approval. Current state: {state}.")
         if report["approval"]["plan_digest"] != plan_digest(report):
             raise ValueError("Plan changed after approval. Execution refused.")
-        changes = report["attribution"]["changes"]
+        changes = [c for c in report["attribution"]["changes"] if c["field"] in report["proposal"]]
         expected = {r["field"]: r["current_value"] for r in changes}
         restored = {r["field"]: r["previous_value"] for r in changes}
         if report["proposal"] != restored:

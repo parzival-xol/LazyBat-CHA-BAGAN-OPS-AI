@@ -1,0 +1,101 @@
+{
+  "at": "2026-12-04T18:37:49.989812+00:00",
+  "candidate_commit": "42a1f9b59ceb1f621dfe9ff0b969869daa692b06",
+  "candidate_tree": "d817cd79dd8f557bb4f53ad9e34b183a628a29db",
+  "branch": "submission/verified-build-2026-12-05",
+  "checkout": "Independent local clone with --no-hardlinks, initially empty git status",
+  "backend": {
+    "command": "python -m unittest discover -s tests -q",
+    "tests": 196,
+    "seconds": 281.764,
+    "result": "PASS",
+    "platform": "Windows Python 3.14"
+  },
+  "frontend": {
+    "commands": [
+      "npm ci",
+      "npm test",
+      "npm run build"
+    ],
+    "tests": 7,
+    "result": "PASS",
+    "audit_vulnerabilities": 0
+  },
+  "fixtures": {
+    "commands": [
+      "python tools/check_fixtures.py",
+      "python tests/check_cases.py",
+      "Regenerate supplied and --verified-advanced inputs, compare normalized JSON SHA256"
+    ],
+    "files": 44,
+    "result": "PASS"
+  },
+  "runtime": {
+    "url": "http://127.0.0.1:15173",
+    "ready": "ready",
+    "fresh_database": true,
+    "scenario": "F",
+    "workflow": [
+      "AWAITING_APPROVAL",
+      "APPROVED",
+      "AWAITING_VERIFICATION",
+      "READY_TO_CLOSE",
+      "CLOSED"
+    ],
+    "effect_count": 1,
+    "recovery": "Explicitly supplied report-local simulation, 3000 requests and zero errors over five minutes",
+    "primary_button": "#5DB887",
+    "widths": [
+      320,
+      390,
+      430,
+      1366
+    ],
+    "svg_loaded": true
+  },
+  "containers": {
+    "api_instances": 2,
+    "worker": "separate",
+    "load_balancer": "nginx",
+    "store": "fresh shared SQLite volume",
+    "health": "Both API containers healthy"
+  },
+  "scope": "Fresh local startup and simulated F remediation; historical real GitHub/Argo/Ollama runs remain separately labelled.",
+  "publication": "Final evidence commit adds documentation only to the candidate. GitHub Actions checks the published final head.",
+  "index_preserved": true,
+  "button_reference_correction": {
+    "background": "#1D3629",
+    "text": "#E6F0E8",
+    "border": "#2C4A39",
+    "radius_px": 10,
+    "mobile_height_px": 44,
+    "desktop_height_px": 40,
+    "verified_widths": [
+      320,
+      390,
+      1366
+    ],
+    "frontend_tests": 7,
+    "production_build": "PASS",
+    "scope": "Matches original dark-green Create incident and secondary buttons from the provided screenshot; hover and active states retained."
+  },
+  "reference_theme_restoration": {
+    "canvas": "#0F1D17",
+    "surface": "#162A21",
+    "fields_buttons": "#1D3629",
+    "border": "#2C4A39",
+    "border_px": 2,
+    "control_radius_px": 10,
+    "panel_radius_px": 16,
+    "header_control_height_px": 44,
+    "svg": "woven-grid.svg with dark overlay",
+    "verified_widths": [
+      320,
+      390,
+      430,
+      1440
+    ],
+    "production_build": "PASS",
+    "scope": "Restores original full-interface reference palette; keeps SVG, responsive sizes and rounded thicker borders."
+  }
+}

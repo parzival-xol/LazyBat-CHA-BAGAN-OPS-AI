@@ -11,7 +11,7 @@ const navItems = [
 
 export function Sidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-canvas lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-canvas text-ink lg:flex">
       <NavLink
         to="/incidents"
         className="flex h-14 items-center gap-2 border-b border-line px-5"
@@ -37,7 +37,7 @@ export function Sidebar() {
                   "flex items-center gap-2 rounded-control px-3 py-2 text-sm transition-colors",
                   isActive
                     ? "bg-surface font-medium text-ink"
-                    : "text-muted hover:bg-surface/70 hover:text-ink"
+                    : "text-muted hover:bg-surface hover:text-ink"
                 )
               }
             >

@@ -154,7 +154,8 @@ def advance_saga(state, event, payload=None):
         result["status"] = "ESCALATED"
     elif event == "open_pr" and state["status"] == "PLANNED":
         safety = state["plan"].get("safety", {})
-        if safety.get("guard") not in (None, "approval"):
+        # A recent human change may be proposed for review; approval still gates execution.
+        if safety.get("guard") not in (None, "approval", "human_recency"):
             raise ValueError("Safety guard holds plan: " + safety["guard"])
         if not payload.get("revision") or not payload.get("pr"):
             raise ValueError("PR and immutable revision required")

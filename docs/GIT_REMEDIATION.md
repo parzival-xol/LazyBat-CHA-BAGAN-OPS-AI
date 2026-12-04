@@ -1,6 +1,8 @@
 # Git remediation (R11)
 
-The domain implementation is `starter/core/saga.py`. The Remediation port adapters are `GitPullRequestAdapter` and `SimulatedClusterAdapter` in `starter/git_remediation.py`. The Git adapter is a documented local stand-in for a hosted pull request service: it creates a real branch and commit plus a JSON pull request artifact. It does not publish, merge, invoke remote CI, or contact a cluster.
+Live GitHub/Actions/Argo operation is implemented in `starter/hosted_integrations.py` and `starter/hosted_worker.py`. The real isolated lifecycle reached **CLOSED / VERIFIED**; see [live evidence and reproduction](REAL_INTEGRATIONS.md).
+
+The domain implementation is `starter/core/saga.py`. The offline Remediation port adapters are `GitPullRequestAdapter` and `SimulatedClusterAdapter` in `starter/git_remediation.py`. The Git adapter is a documented local stand-in for a hosted pull request service: it creates a real branch and commit plus a JSON pull request artifact. It does not publish, merge, invoke remote CI, or contact a cluster.
 
 ## Safety and plans
 

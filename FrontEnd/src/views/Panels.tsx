@@ -528,7 +528,7 @@ export function DecidePanel({
 }: {
   scenario: Scenario;
   kill: boolean;
-  role: "SRE" | "Owner";
+  role: "SRE" | "Team lead" | "Owner";
   readOnly?: boolean;
   requested: boolean;
   rejected: boolean;

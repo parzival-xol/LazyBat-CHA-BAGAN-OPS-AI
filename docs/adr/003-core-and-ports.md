@@ -1,4 +1,4 @@
-# ADR 001: Keep the domain core independent of transports
+# ADR 003: Keep the domain core independent of transports
 
 Status: accepted for the implemented local code boundary.
 
@@ -33,3 +33,7 @@ reasons. Evidence: `tests/test_architecture.py`, `tests/test_adapters.py`,
 `tests/test_live_investigation.py`, pipeline tests and the pure-core modules.
 See [adapter limits](../ADAPTERS.md). No production deployment or
 authenticated vendor integration is implied.
+
+## Alternatives considered
+
+Embedding Prometheus, SQL and Ollama clients in the domain would simplify an initial prototype but require running those dependencies to test the decision logic. A framework dependency container would add machinery without improving the import boundary.

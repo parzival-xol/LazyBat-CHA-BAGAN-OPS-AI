@@ -157,7 +157,7 @@ class PublicationContracts(unittest.TestCase):
     def test_merge_pins_head_and_records_distinct_merge_sha(self):
         review = dict(id=1, state='APPROVED', commit_id=HEAD, user=dict(login='reviewer', type='User'))
         check = dict(id=2, name='tests', head_sha=HEAD, status='completed', conclusion='success', app=dict(slug='github-actions'))
-        client, transport = github([pull(), pull(), [review], pull(), dict(total_count=1, check_runs=[check]), dict(merged=True, sha=MERGE)])
+        client, transport = github([pull(), pull(), [review], dict(permission='write'), pull(), dict(total_count=1, check_runs=[check]), dict(merged=True, sha=MERGE)])
         result = client.merge(7, HEAD)
         self.assertEqual(result['revision'], HEAD)
         self.assertEqual(result['deployed_revision'], MERGE)

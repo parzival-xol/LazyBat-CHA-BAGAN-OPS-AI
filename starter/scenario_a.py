@@ -27,6 +27,8 @@ from core.incidents import run as domain_run, transition as domain_transition
 
 def run(data, config, stage=None):
     report=domain_run(normalize(data) if 'counters' in data and not data.get('normalized') else data, config,stage)
+    from configuration_sources import discover
+    discover(data,report,config)
     if 'live_impact' in data:
         report['impact']=data['live_impact']
         report['blast_radius']=dict(services=['payments-api'] if report['impact'].get('errors',0)>0 else [],routes=[],pods=[])
@@ -100,6 +102,11 @@ def main():
         parser.error("--report-id requires --show or a workflow action.")
     try:
         database=args.db or f"scenario-{args.scenario.lower()}.sqlite3"
+        if not action and not args.show:
+            from application import Application
+            config={**yaml.safe_load(args.agent_config.read_text()),**yaml.safe_load(args.config.read_text())}
+            print(json.dumps(Application(database,config).create(args.scenario),indent=2))
+            return
         if action and action!='analyze':
             selected_agent=yaml.safe_load(args.agent_config.read_text())
             if action=='execute' and selected_agent.get('autonomy',{}).get('kill_switch'):
@@ -179,23 +186,6 @@ def main():
                                    live=bool(args.prometheus), fixture_history=args.fixture_history)
                 if action or expired:
                     journal.save(db,report,action or 'policy_expired')
-            else:
-                config = yaml.safe_load(args.config.read_text())
-                data=load_variant(args.scenario) if args.scenario in VARIANTS else load_scenario('A' if args.scenario=='R' else args.scenario,corrected=True) if args.scenario<='H' or args.scenario=='R' else load_advanced(args.scenario)
-                if args.scenario == 'R':
-                    report = run(data, config)
-                    report['scenario'] = 'R'
-                    fault = Path(__file__).resolve().parent.parent/'fixtures/agentic/llm-faults.json'
-                    replay_faults(report, json.loads(fault.read_text()), yaml.safe_load(args.agent_config.read_text()))
-                else:
-                    report = build_m(data, config) if args.scenario == "M" else run(data,config)
-                report_id = db.execute("INSERT INTO reports VALUES (?)", ("{}",)).lastrowid
-                report["report_id"] = report_id
-                db.execute('INSERT INTO observations VALUES(?,?,?)',(report_id,json.dumps(data),json.dumps(config)))
-                from budgets import BudgetLedger
-                BudgetLedger.ingest(db,report_id,data,config)
-                report['error_budget']=BudgetLedger.evaluate(db,report_id,config)
-                journal.save(db,report,'incident_created')
         print(json.dumps(report, indent=2))
     except (ValueError,PermissionError,OSError,sqlite3.Error) as error:
         parser.exit(1, f"{error}\n")

@@ -57,3 +57,8 @@ test('follow-up approval binds the displayed digest even if editable JSON suppli
   assert.deepEqual(reviewedFields(report,'approve-follow-up',{expected_follow_up_digest:'other'}), {expected_follow_up_digest:'reviewed-follow-up'});
 });
 
+test('hosted observation binds the displayed Git saga plan', () => {
+  const report={report_id:1,scenario:'A',state:'AWAITING_APPROVAL',git_saga:{plan_digest:'reviewed-git-plan'}};
+  assert.deepEqual(reviewedFields(report,'observe-git',{}),{expected_git_plan_digest:'reviewed-git-plan'});
+});
+

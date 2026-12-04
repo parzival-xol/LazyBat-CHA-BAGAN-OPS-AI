@@ -8,8 +8,13 @@ export interface Report {
   mechanism?: string;
   reason?: string;
   severity?: string;
+  reasoning?: {
+    adapter: string; status: string; model?: string; failure?: string; fallback?: string;
+    input?: {approval_holds?: {guard: string; reason: string}[]; evidence: Record<string, unknown>};
+    comparison: {recommendation: string; uncertainty: string; options: {action: string; rationale: string; evidence_ids: string[]}[]};
+  };
   proposal?: Record<string, unknown>;
-  impact?: { error_rate?: number | null; burn_5m?: number | null; objective?: number; reason?: string };
+  impact?: { canary_health?: {success_rate: number | null; successful_requests: number | null; requests: number | null}; shed_rate?: number | null; shed_requests?: number; observed_requests?: number; error_rate?: number | null; burn_5m?: number | null; objective?: number; reason?: string };
   [key: string]: unknown;
 }
 export interface Identity { actor: string; role: string; reason: string }
@@ -47,6 +52,11 @@ export function headline(report: Report) {
 }
 
 export function reviewedFields(report: Report, action: string, fields: Record<string, unknown>) {
+  if (action === 'observe-git') {
+    const saga=report.git_saga;
+    if (!saga || typeof saga !== 'object' || !('plan_digest' in saga)) throw new Error('Open and review a Git plan first.');
+    return {...fields, expected_git_plan_digest:saga.plan_digest};
+  }
   if (action === 'approve') return {...fields, expected_plan_digest:report.plan_digest};
   if (action === 'approve-follow-up') return {...fields, expected_follow_up_digest:report.follow_up_digest};
   return fields;

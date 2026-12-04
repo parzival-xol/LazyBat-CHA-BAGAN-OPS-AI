@@ -1,0 +1,318 @@
+{
+  "I": {
+    "discriminator": "Response flag and reporter: source UO versus application 503 at both reporters.",
+    "contributors": [
+      {
+        "rank": 1,
+        "change": "d41c9e0",
+        "reason": "Pool reduction matches source overflow and target cluster.",
+        "observed_failures": 9200
+      },
+      {
+        "rank": 2,
+        "change": "payments-api:2.14.0",
+        "reason": "Application exception on deployed version with 503s at both reporters.",
+        "observed_failures": 2043
+      }
+    ],
+    "fields": [
+      {
+        "id": "d41c9e0",
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+        "previous_value": "1024",
+        "current_value": "10",
+        "author": "farhana.akter@kolapata.example",
+        "merged_by": "farhana.akter@kolapata.example",
+        "committed_at": "2026-12-03T01:35:00+06:00",
+        "message": "limit ledger queue",
+        "change_record": null
+      }
+    ],
+    "span": "b98dfca2458276f9",
+    "log": "log:0",
+    "counters": [
+      [
+        "counter:12",
+        9263
+      ]
+    ],
+    "ruled_out": [
+      "11aa0c3",
+      "change:2",
+      "change:3"
+    ]
+  },
+  "J": {
+    "discriminator": "Response flag and reporter: source UO versus application 503 at both reporters.",
+    "contributors": [
+      {
+        "rank": 1,
+        "change": "0be7f11",
+        "reason": "Pool reduction matches source overflow and target cluster.",
+        "observed_failures": 75981
+      }
+    ],
+    "fields": [
+      {
+        "id": "0be7f11",
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+        "previous_value": "200",
+        "current_value": "60",
+        "author": "nadia.islam@kolapata.example",
+        "merged_by": "nadia.islam@kolapata.example",
+        "committed_at": "2026-12-02T23:05:00+06:00",
+        "message": "right-size ledger pool",
+        "change_record": null
+      }
+    ],
+    "span": "2e7200941b1f6cdc",
+    "log": "log:0",
+    "counters": [
+      [
+        "counter:12",
+        75951
+      ]
+    ],
+    "ruled_out": [
+      "11aa0c3",
+      "change:2",
+      "change:3",
+      "77c2d10"
+    ]
+  },
+  "K": {
+    "searched": [
+      "feature_flag",
+      "git",
+      "gitops",
+      "k8s_audit"
+    ],
+    "reads": [
+      {
+        "source": "feature_flag",
+        "name": "ledger.strict-idempotency",
+        "locator": "fixture:sources/flagd.json",
+        "mode": "fixture snapshot",
+        "change_id": "change:4",
+        "status": "retrieved",
+        "value": {
+          "state": "ENABLED",
+          "variants": {
+            "off": false,
+            "on": true
+          },
+          "defaultVariant": "on"
+        }
+      },
+      {
+        "source": "k8s_audit",
+        "name": "ledger-limits",
+        "locator": "fixture:sources/ledger-limits.json",
+        "mode": "fixture snapshot",
+        "change_id": "change:5",
+        "status": "retrieved",
+        "value": {
+          "resourceVersion": "2041",
+          "data": {
+            "maxConcurrentWrites": "40"
+          }
+        }
+      }
+    ],
+    "attributed": false
+  },
+  "L": {
+    "mechanism": "upstream_error",
+    "mesh_exonerated": true,
+    "dependency": "postgresql",
+    "log": "db pool exhausted: 100/100 in use, wait 2.1s",
+    "counters": [
+      {
+        "id": "counter:3",
+        "reporter": "source",
+        "increase": 8248
+      },
+      {
+        "id": "counter:4",
+        "reporter": "destination",
+        "increase": 8191
+      }
+    ]
+  },
+  "M": {
+    "reason": "Cause removed, symptom persists.",
+    "state": "AWAITING_VERIFICATION",
+    "configuration_verified": true,
+    "customer_recovered": false,
+    "follow_up": "AWAITING_APPROVAL",
+    "counters": [
+      {
+        "series_index": 3,
+        "name": "istio_requests_total",
+        "labels": {
+          "reporter": "source",
+          "source_workload": "payments-api",
+          "destination_service": "ledger-service",
+          "response_code": "503",
+          "response_flags": "-"
+        },
+        "increase": 1649
+      },
+      {
+        "series_index": 4,
+        "name": "istio_requests_total",
+        "labels": {
+          "reporter": "destination",
+          "destination_service": "ledger-service",
+          "response_code": "503",
+          "response_flags": "-"
+        },
+        "increase": 1636
+      },
+      {
+        "series_index": 12,
+        "name": "envoy_cluster_upstream_rq_pending_overflow",
+        "labels": {
+          "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "workload": "payments-api"
+        },
+        "increase": 0
+      }
+    ]
+  },
+  "N": {
+    "violated": true,
+    "threshold_ms": 300,
+    "routes": [
+      "/ledger/entries",
+      "/v1/payments/charge"
+    ],
+    "availability_page": false,
+    "recent": {
+      "/ledger/entries": {
+        "eligible": 16398,
+        "errors": 3660,
+        "objective": 0.99,
+        "error_rate": 0.22319795096963044,
+        "burn_rate": 22.319795096963023,
+        "coverage_seconds": 300
+      },
+      "/v1/payments/charge": {
+        "eligible": 11439,
+        "errors": 2502,
+        "objective": 0.99,
+        "error_rate": 0.2187254130605822,
+        "burn_rate": 21.872541306058203,
+        "coverage_seconds": 300
+      }
+    }
+  },
+  "O": {
+    "receipts": [
+      {
+        "received": 5,
+        "report_id": 7,
+        "alert_count": 5
+      },
+      {
+        "received": 10,
+        "report_id": 7,
+        "alert_count": 15
+      },
+      {
+        "received": 15,
+        "report_id": 7,
+        "alert_count": 15
+      }
+    ],
+    "root": "c9e10a2",
+    "relationship": "Failed dependency trace",
+    "distinct_incidents": 1
+  },
+  "original_replay": {
+    "I": {
+      "provenance": "Original supplied fixture",
+      "commit": "d41c9e0",
+      "contributors": [
+        "d41c9e0"
+      ],
+      "source_reads": [],
+      "latency_routes": [],
+      "alert_groups": 0
+    },
+    "J": {
+      "provenance": "Original supplied fixture",
+      "commit": null,
+      "contributors": [],
+      "source_reads": [],
+      "latency_routes": [],
+      "alert_groups": 0
+    },
+    "K": {
+      "provenance": "Original supplied fixture",
+      "commit": null,
+      "contributors": [],
+      "source_reads": [],
+      "latency_routes": [
+        "/v1/payments/charge"
+      ],
+      "alert_groups": 0
+    },
+    "N": {
+      "provenance": "Original supplied fixture",
+      "commit": null,
+      "contributors": [],
+      "source_reads": [],
+      "latency_routes": [
+        "/v1/payments/charge"
+      ],
+      "alert_groups": 0
+    },
+    "O": {
+      "provenance": "Original supplied fixture",
+      "commit": "c9e10a2",
+      "contributors": [
+        "c9e10a2"
+      ],
+      "source_reads": [],
+      "latency_routes": [],
+      "alert_groups": 15
+    }
+  },
+  "K_direct": [
+    {
+      "source": "feature_flag",
+      "name": "ledger.strict-idempotency",
+      "locator": "C:\\WorkSpace\\MetroHackathon\\pset_final\\fixtures\\sources\\flagd.json",
+      "mode": "direct",
+      "change_id": "change:4",
+      "status": "retrieved",
+      "value": {
+        "state": "ENABLED",
+        "variants": {
+          "off": false,
+          "on": true
+        },
+        "defaultVariant": "on"
+      }
+    },
+    {
+      "source": "k8s_audit",
+      "name": "ledger-limits",
+      "locator": "kubernetes:/api/v1/namespaces/cha-bagan-verify-k/configmaps/ledger-limits",
+      "mode": "direct",
+      "change_id": "change:5",
+      "status": "retrieved",
+      "value": {
+        "resourceVersion": "8089",
+        "data": {
+          "maxConcurrentWrites": "47"
+        }
+      }
+    }
+  ]
+}

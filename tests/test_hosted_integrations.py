@@ -46,11 +46,28 @@ class HostedContracts(unittest.TestCase):
 
     def test_latest_human_review_must_approve_exact_head(self):
         review=dict(id=1,state='APPROVED',commit_id=SHA,user=dict(login='lead',type='User'))
-        client,_=self.github([pull(),[review]])
+        client,_=self.github([pull(),[review],dict(permission='write')])
         self.assertEqual(client.approval(3,SHA)['actor'],'lead')
         for newer in (dict(review,id=2,state='CHANGES_REQUESTED'),dict(review,id=2,commit_id=MERGE),dict(review,id=2,user=dict(login='lead',type='Bot'))):
             client,_=self.github([pull(),[review,newer]])
             with self.assertRaises(ValueError):client.approval(3,SHA)
+
+    def test_public_reader_review_is_not_an_operator_approval(self):
+        review=dict(id=1,state='APPROVED',commit_id=SHA,user=dict(login='reader',type='User'))
+        client,_=self.github([pull(),[review],dict(permission='read')])
+        with self.assertRaises(ValueError):client.approval(3,SHA)
+
+    def test_authenticated_application_approval_is_exact_plan_and_actor_bound(self):
+        status=dict(context='cha-bagan/human-approval',state='success',description='Approved plan '+('c'*64),
+                    creator=dict(login='owner',type='User'),id=9,target_url='https://github.com/team/mesh/pull/3')
+        transport=Transport([pull(),[status],dict(permission='admin')])
+        client=GitHub('team/mesh',token='test',required_checks=['tests'],transport=transport,approval_mode='application_status')
+        receipt=client.approval(3,SHA,'c'*64)
+        self.assertEqual(receipt['source'],'github-application-approval')
+        self.assertEqual(receipt['actor'],'owner')
+        for change in (dict(state='failure'),dict(description='Approved plan '+('d'*64)),dict(creator=dict(login='bot',type='Bot'))):
+            client.transport=Transport([pull(),[dict(status,**change)]])
+            with self.assertRaises(ValueError):client.approval(3,SHA,'c'*64)
 
     def test_provider_and_revision_validation_precedes_requests(self):
         for repository in ('https://github.com/team/mesh','../mesh','team/mesh/extra'):
@@ -74,6 +91,12 @@ class HostedContracts(unittest.TestCase):
             else:broken['spec']['source']['repoURL']=value
             client.transport=Transport([broken])
             with self.assertRaises(ValueError):client.observe(MERGE)
+
+    def test_auto_sync_is_observed_without_forcing_a_conflicting_manual_revision(self):
+        app=dict(spec=dict(project='demo',source=dict(repoURL='https://github.com/team/mesh',targetRevision='main'),syncPolicy=dict(automated={})))
+        transport=Transport([app]);client=ArgoCD('https://argocd.example','demo-app','demo','https://github.com/team/mesh',token='test',transport=transport)
+        self.assertEqual(client.sync(MERGE)['mode'],'auto-sync-observe')
+        self.assertEqual(len(transport.calls),1)
 
     def test_live_mode_cannot_accept_operator_asserted_ci_or_sync(self):
         from application import Application
@@ -101,11 +124,18 @@ class HostedContracts(unittest.TestCase):
                     self_report=app.get(rid)
                     assert self_report['git_saga']['status']=='PLANNED'
                     return dict(revision=SHA,pr='https://github.com/team/mesh/pull/3',pr_number=3,publication='github')
+                def approval(self,number,head,plan_digest):
+                    return dict(actor='reviewer',revision=head,repository_permission='write',source='github-review')
             with patch('hosted_worker.providers',return_value=(Provider(),None)):
                 self.assertTrue(app.work_once())
             saga=app.get(rid)['git_saga']
             self.assertEqual(saga['status'],'AWAITING_APPROVAL')
             self.assertEqual(saga['provider']['pr_number'],3)
+            app.command(rid,'observe-git',dict(payload,expected_git_plan_digest=saga['plan_digest']),'review')
+            with patch('hosted_worker.providers',return_value=(Provider(),None)):app.work_once()
+            self.assertEqual(app.get(rid)['state'],'APPROVED')
+            with self.assertRaisesRegex(ValueError,'provider'):
+                app.command(rid,'execute',payload,'cannot-simulate-hosted')
 
     def test_real_recovery_requires_fresh_actual_counter_hold_and_current_field(self):
         from hosted_worker import recovery
@@ -123,6 +153,12 @@ class HostedContracts(unittest.TestCase):
         for broken in (samples[-50:], [dict(s,errors=s['total']) for s in samples], [dict(s,limit=1) for s in samples]):
             with patch('hosted_worker.BoundedHTTP',return_value=Transport([dict(source='cha-bagan-real-http-demo',samples=broken)])):
                 with self.assertRaises(ValueError):recovery(report,config,Controller())
+        stale=[dict(s,at=s['at']-3600) for s in samples]
+        from copy import deepcopy
+        old_report=deepcopy(report)
+        old_report['git_saga']['events'][0]['payload']['at']=datetime.fromtimestamp(start-3600,timezone.utc).isoformat()
+        with patch('hosted_worker.BoundedHTTP',return_value=Transport([dict(source='cha-bagan-real-http-demo',samples=stale)])):
+            with self.assertRaises(ValueError):recovery(old_report,config,Controller())
 
     def test_ambiguous_provider_timeout_retries_the_same_saga_command(self):
         from application import Application
@@ -148,6 +184,26 @@ class HostedContracts(unittest.TestCase):
                 app.work_once()
             self.assertEqual(commands[0],commands[1])
             self.assertEqual(app.get(rid)['git_saga']['status'],'AWAITING_APPROVAL')
+
+    def test_hosted_proposal_cannot_bypass_shared_hourly_budget(self):
+        from application import Application
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            app=Application(str(Path(folder)/'audit.db'),dict(remediation=dict(adapter='github',repository='team/mesh',required_checks=['tests'])))
+            rid=app.create('A')['report_id'];payload=dict(actor='lead',role='team-lead',reason='Check global budget')
+            app.command(rid,'plan-git',dict(payload,field='trafficPolicy.connectionPool.tcp.maxConnections'),'plan')
+            with app.store.transaction() as db:
+                for i in range(3):db.execute('INSERT INTO effects VALUES(?,?,?,?)',(str(i),rid,'{}',app.store.now()))
+            app.command(rid,'open-pr',payload,'open')
+            calls=[]
+            class Provider:
+                def execute(self,command):
+                    calls.append(command)
+                    return dict(revision=SHA,pr='https://github.com/team/mesh/pull/3',pr_number=3)
+            with patch('hosted_worker.providers',return_value=(Provider(),None)):
+                app.work_once()
+            self.assertEqual(calls,[])
+            self.assertIn('budget',app.get(rid)['provider_observation']['reason'])
 
 
 if __name__=='__main__':unittest.main()

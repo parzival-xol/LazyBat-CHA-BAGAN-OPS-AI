@@ -57,7 +57,7 @@ class Application:
                            (0,'platform_alerts',self.store.now(),json.dumps(dict(alerts=changed,observation=signals))))
             return status
 
-    def create(self,scenario):
+    def create(self,scenario,alert_trace_ids=None):
         if scenario not in SCENARIOS:raise ValueError('Unknown scenario.')
         data=load_variant(scenario) if scenario in VARIANTS else load_scenario('A' if scenario=='R' else scenario,corrected=True) if scenario<='H' or scenario=='R' else load_advanced(scenario)
         with self.health.span('collect'):
@@ -71,17 +71,52 @@ class Application:
             report['scenario']='R'
             root=Path(__file__).resolve().parent
             replay_faults(report,json.loads((root.parent/'fixtures/agentic/llm-faults.json').read_text()),
-                          yaml.safe_load((root/'config/agent.example.yaml').read_text()))
+                          self.config)
+        groups=report.get('incident_groups',[])
+        if alert_trace_ids is not None:
+            if (not isinstance(alert_trace_ids,list) or not alert_trace_ids or len(alert_trace_ids)>1000
+                    or not all(isinstance(t,str) and t for t in alert_trace_ids)):
+                raise ValueError('Supply a nonempty list of alert trace IDs.')
+            wanted=set(alert_trace_ids)
+            if wanted-{a.get('trace_id') for g in groups for a in g['alerts']}:
+                raise ValueError('Unknown alert trace ID for this observation.')
+            for group in groups:
+                group['alerts']=[a for a in group['alerts'] if a.get('trace_id') in wanted]
+                group['alert_count']=len(group['alerts'])
+            groups=report['incident_groups']=[g for g in groups if g['alert_count']]
         with self.store.transaction() as db:
+            storm_key=None
+            if len(groups)==1 and groups[0]['cause']:
+                cause=groups[0]['cause']
+                source_scope={kind:settings.get('endpoint') for kind,settings in self.config.get('telemetry',{}).items()
+                              if isinstance(settings,dict) and settings.get('adapter')=='live'} or dict(fixture=scenario)
+                storm_key='alert-group:'+digest([source_scope,cause['commit'],cause['changes'][0]['object_name'],
+                                                 cause['changes'][0]['committed_at'],report['mechanism']])
+                prior=db.execute('SELECT body FROM settings WHERE key=?',(storm_key,)).fetchone()
+                if prior:
+                    saved=self.store.get(int(prior[0]),db)
+                    group=saved['incident_groups'][0]
+                    seen={(a['service'],a.get('trace_id'),a['attributes']['alertname']) for a in group['alerts']}
+                    added=[a for a in groups[0]['alerts'] if (a['service'],a.get('trace_id'),a['attributes']['alertname']) not in seen]
+                    if added:
+                        group['alerts'].extend(added)
+                        group['alert_count']=len(group['alerts'])
+                        trace_ids={a['trace_id'] for a in added}
+                        linked_spans=[s for s in report['evidence_bundle']['spans'] if s['trace_id'] in trace_ids]
+                        self.store.save(db,saved,'alerts_consolidated',dict(added=len(added),window=report['window'],
+                                                                           alerts=added,spans=linked_spans))
+                    return saved
             rid=db.execute('INSERT INTO reports(body) VALUES(?)',('{}',)).lastrowid
+            if storm_key:db.execute('INSERT INTO settings VALUES(?,?)',(storm_key,str(rid)))
             report['report_id']=rid
             db.execute('INSERT INTO settings VALUES(?,?)',(f'controls:{rid}',json.dumps(dict(level=self.config['autonomy']['default']))))
             if self.config['autonomy'].get('kill_switch'):
                 db.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('global',json.dumps(dict(kill_switch=True))))
             BudgetLedger.ingest(db,rid,data,self.config)
             report['error_budget']=BudgetLedger.evaluate(db,rid,self.config)
-            corrections=[json.loads(r[0]) for r in db.execute('SELECT body FROM corrections WHERE mechanism=?',
-                         (report.get('mechanism','unknown'),))]
+            mechanism=report.get('mechanism')
+            corrections=[json.loads(r[0]) for r in db.execute('SELECT body FROM corrections WHERE mechanism=? ORDER BY id',
+                         (mechanism,))] if mechanism and mechanism!='unknown' and not report.get('executed') else []
             if corrections:report=apply_corrections(report,corrections)
             db.execute('INSERT INTO observations VALUES(?,?,?)',(rid,json.dumps(data),json.dumps(self.config)))
             self.store.save(db,report,'incident_created')
@@ -90,8 +125,44 @@ class Application:
     def get(self,incident_id):
         with self.store.transaction() as db:
             report=self.store.get(incident_id,db)
+            self.expire_approval(db,report)
             if expire(report):self.store.save(db,report,'policy_expired')
             return report
+
+    def expire_approval(self,db,report):
+        saga=report.get('git_saga',{})
+        follow=report.get('follow_up',{})
+        if saga.get('status')=='AWAITING_APPROVAL':
+            scope,waiting='git',saga
+        elif follow.get('state')=='AWAITING_APPROVAL' and follow.get('plan'):
+            scope,waiting='follow-up',follow
+        elif report.get('state')=='AWAITING_APPROVAL' and not saga:
+            scope,waiting='rollback',report
+        else:return False
+        requested=waiting.get('approval_requested_at')
+        if not requested:
+            waiting['approval_requested_at']=self.store.now()
+            self.store.save(db,report,'approval_deadline_initialized',dict(scope=scope))
+            return False
+        row=db.execute('SELECT config FROM observations WHERE report_id=?',(report['report_id'],)).fetchone()
+        config=json.loads(row[0]) if row else {}
+        policy=config.get('approvals',self.config['approvals'])
+        if time.time()-datetime.fromisoformat(requested).timestamp()<policy['timeout_minutes']*60:return False
+        report.update(state='ESCALATED',reason='Approval timed out; escalated without automatic approval.')
+        if scope=='follow-up':follow['state']='ESCALATED'
+        if scope=='git':
+            report['git_saga']=advance_saga(saga,'timeout',dict(at=self.store.now(),reason=report['reason']))
+            db.execute('INSERT OR IGNORE INTO outbox(report_id,kind,payload,key,created_at) VALUES(?,?,?,?,?)',
+                       (report['report_id'],'git_compensate',json.dumps(dict(actor='approval-clock',role='system',reason=report['reason'])),
+                        'compensate:'+saga['key'],self.store.now()))
+        self.store.save(db,report,'approval_timed_out',dict(requested_at=requested,policy=policy,scope=scope))
+        return True
+
+    def record_correction(self,db,report,payload,kind,text,**context):
+        record=dict(kind=kind,source_report_id=report['report_id'],correction=text,
+                    actor=payload['actor'],role=payload['role'],reason=payload['reason'],at=self.store.now(),**context)
+        db.execute('INSERT INTO corrections(mechanism,body) VALUES(?,?)',(report.get('mechanism') or 'unknown',json.dumps(record)))
+        report.setdefault('operator_corrections',[]).append(record)
 
     def command(self,incident_id,action,payload,key):
         if not isinstance(payload,dict) or not isinstance(key,str) or not key.strip() or len(key)>200:
@@ -111,6 +182,13 @@ class Application:
                 self.store.save(db,current,'command_replayed',dict(action=action,actor=actor,role=role,key=key))
                 return json.loads(cached[1])
             report=self.store.get(incident_id,db)
+            if self.expire_approval(db,report) and action!='controls':
+                db.commit()  # Preserve the escalation even though the stale command is refused.
+                raise ValueError(report['reason'])
+            if action in ('approve','reject','execute','verify','edit-plan') and report.get('git_saga'):
+                configured=json.loads(db.execute('SELECT config FROM observations WHERE report_id=?',(incident_id,)).fetchone()[0])
+                if configured.get('remediation',{}).get('adapter')=='github':
+                    raise ValueError('Hosted Git remediation requires provider checkpoints; simulated commands cannot bypass them.')
             if payload.get('_lease'):
                 oid,owner=payload['_lease']
                 if not db.execute("SELECT 1 FROM outbox WHERE id=? AND lease_owner=? AND status='running' AND lease_until>?",(oid,owner,time.time())).fetchone():
@@ -120,6 +198,7 @@ class Application:
                 allowed={'actor','reason','role','level','kill_switch','takeover'}
                 if set(payload)-allowed:raise ValueError('Unknown control fields.')
                 controls=self.store.controls(incident_id,db)
+                controls['level']=controls.pop('configured_level',controls['level'])
                 if 'level' in payload:
                     if payload['level'] not in ('L0','L1','L2','L3'):raise ValueError('Unknown autonomy level.')
                     controls['level']=payload['level']
@@ -130,7 +209,7 @@ class Application:
                     db.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('global',json.dumps(dict(kill_switch=payload['kill_switch']))))
                     controls['kill_switch']=payload['kill_switch']
                 db.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(f'controls:{incident_id}',json.dumps(controls)))
-                report['controls']=controls
+                report['controls']=self.store.controls(incident_id,db)
             elif action=='execute':
                 if report.get('agent_review_required'):raise ValueError('Fresh evidence requires attribution review before execution.')
                 controls=self.store.controls(incident_id,db)
@@ -161,7 +240,11 @@ class Application:
                          _follow_up_digest=follow_digest(report['follow_up']['plan']))),key,self.store.now()))
                     report['dispatch']=dict(status='QUEUED',idempotency_key=key)
                 else:
+                    original=report.get('follow_up',{}).get('plan')
                     follow_transition(report,follow_action,actor,reason,plan=payload.get('plan'))
+                    if follow_action=='plan' and original and original!=report['follow_up']['plan']:
+                        self.record_correction(db,report,payload,'follow_up_plan_edit',reason,original=original,
+                                               revised=report['follow_up']['plan'],prior_plan_digest=follow_digest(original))
                 kind=action
             elif action=='run-agent':
                 if payload.get('safe_action') not in (None,'refresh'):raise ValueError('Only the configured safe refresh action is available.')
@@ -179,7 +262,7 @@ class Application:
                 if controls.get('kill_switch') or controls.get('takeover') or controls.get('level')!='L3':raise ValueError('Safe refresh requires L3 or an exact separate approval.')
                 if payload.get('target') not in self.config['services'] or type(payload.get('dry_run')) is not bool:raise ValueError('Valid service scope and dry_run are required.')
                 if not payload['dry_run']:
-                    count=db.execute("SELECT count(*) FROM effects WHERE julianday(at)>=julianday('now','-1 hour')").fetchone()[0]
+                    count=self.store.action_count(db)
                     settings=yaml.safe_load((Path(__file__).parent/'config/agent.example.yaml').read_text())
                     if count>=settings['budgets']['max_actions_per_hour']:raise ValueError('Platform hourly action budget exhausted.')
                     effect=dict(before=report.get('diagnostic_refresh'),snapshot=payload.get('snapshot'),target=payload['target'])
@@ -198,7 +281,9 @@ class Application:
                     raise ValueError('Attribution cannot be reconfirmed after execution or terminal state.')
                 if not report.get('attribution'):raise ValueError('No evidence-supported attribution to confirm.')
                 report['attribution_review']=dict(actor=actor,role=role,reason=reason,at=self.store.now())
-                if report.get('proposal'):report['state']='AWAITING_APPROVAL'
+                if report.get('proposal'):
+                    if report['state']!='AWAITING_APPROVAL':report.pop('approval_requested_at',None)
+                    report['state']='AWAITING_APPROVAL'
                 report['operator_corrections_reviewed']=bool(report.get('operator_corrections'))
             elif action=='edit-plan':
                 if report['executed'] or report['state'] not in ('APPROVED','AWAITING_APPROVAL'):
@@ -207,8 +292,9 @@ class Application:
                 choices={c['field']:c['previous_value'] for c in report['attribution']['changes']}
                 if not isinstance(proposal,dict) or not proposal or any(k not in choices or v!=choices[k] for k,v in proposal.items()):
                     raise ValueError('Select evidenced restoration fields and their prior values.')
+                self.record_correction(db,report,payload,'plan_edit',reason,original=report['proposal'],revised=proposal,
+                                       prior_plan_digest=plan_digest(report))
                 report['proposal']=proposal
-                report['attribution']['changes']=[c for c in report['attribution']['changes'] if c['field'] in proposal]
                 report.pop('approval',None)
                 report.pop('approval_requested_at',None)
                 report.update(state='AWAITING_APPROVAL',approval_required=True)
@@ -235,7 +321,7 @@ class Application:
             elif action=='open-pr':
                 saga=report.get('git_saga',{})
                 if saga.get('status')!='PLANNED':raise ValueError('Create a Git plan first.')
-                if saga['plan']['safety']['guard'] not in (None,'approval'):
+                if saga['plan']['safety']['guard'] not in (None,'approval','human_recency'):
                     raise ValueError('Safety guard holds Git plan: '+saga['plan']['safety']['reason'])
                 db.execute('INSERT INTO outbox(report_id,kind,payload,key,created_at) VALUES(?,?,?,?,?)',
                            (incident_id,'git_open',json.dumps(dict(payload,saga_digest=saga['plan_digest'])),key,self.store.now()))
@@ -324,10 +410,9 @@ class Application:
                     raise ValueError('Correct attribution before execution; use the incident review after closure.')
                 correction=payload.get('correction')
                 if not isinstance(correction,str) or not correction.strip():raise ValueError('Correction text required.')
-                record=dict(correction=correction,actor=actor,role=role,reason=reason,at=self.store.now())
-                db.execute('INSERT INTO corrections(mechanism,body) VALUES(?,?)',(report.get('mechanism','unknown'),json.dumps(record)))
-                report.setdefault('operator_corrections',[]).append(record)
+                self.record_correction(db,report,payload,'attribution',correction,original=report.get('attribution'))
                 report['state']='NEEDS_REVIEW'
+                report['operator_corrections_reviewed']=False
                 report.pop('approval',None)
             elif action in ('approve','reject','verify','close'):
                 if action=='approve' and payload.get('expected_plan_digest')!=plan_digest(report):
@@ -350,17 +435,15 @@ class Application:
 
     def work_once(self):
         from hosted_worker import work_once as hosted_work
-        if hosted_work(self):return True
         agent_job=None
         with self.store.transaction() as db:
             db.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('worker',json.dumps(dict(heartbeat=self.store.now()))))
-            agent_settings=yaml.safe_load((Path(__file__).parent/'config/agent.example.yaml').read_text())
-            for body, in db.execute('SELECT body FROM reports').fetchall():
-                waiting=json.loads(body)
-                requested=waiting.get('approval_requested_at')
-                if waiting.get('state')=='AWAITING_APPROVAL' and requested and time.time()-datetime.fromisoformat(requested).timestamp()>agent_settings['approvals']['timeout_minutes']*60:
-                    waiting.update(state='ESCALATED',reason='Approval timed out; escalated without automatic approval.')
-                    self.store.save(db,waiting,'approval_timed_out')
+            for body, in db.execute("""SELECT body FROM reports WHERE json_extract(body,'$.state')='AWAITING_APPROVAL'
+                    OR json_extract(body,'$.follow_up.state')='AWAITING_APPROVAL'
+                    OR json_extract(body,'$.git_saga.status')='AWAITING_APPROVAL'""").fetchall():
+                self.expire_approval(db,json.loads(body))
+        if hosted_work(self):return True
+        with self.store.transaction() as db:
             row=db.execute("SELECT id,report_id,payload,key FROM outbox WHERE kind='agent' AND (status='pending' OR (status='running' AND lease_until<?)) ORDER BY id LIMIT 1",(time.time(),)).fetchone()
             if row:
                 owner=uuid.uuid4().hex
@@ -441,7 +524,7 @@ class Application:
                 effect_key=f'{rid}:{kind}:{payload.get("_follow_up_digest",plan_digest(report))}'
                 if not db.execute('SELECT 1 FROM effects WHERE key=?',(effect_key,)).fetchone():
                     agent_config={**yaml.safe_load((Path(__file__).parent/'config/agent.example.yaml').read_text()),**configured}
-                    count=db.execute("SELECT count(*) FROM effects WHERE julianday(at)>=julianday('now','-1 hour')").fetchone()[0]
+                    count=self.store.action_count(db)
                     if count>=agent_config['budgets']['max_actions_per_hour']:raise ValueError('Platform hourly action budget exhausted.')
                     with self.health.span('remediate'):
                         if kind=='execute_followup':follow_transition(report,'execute',payload['actor'],payload['reason'])

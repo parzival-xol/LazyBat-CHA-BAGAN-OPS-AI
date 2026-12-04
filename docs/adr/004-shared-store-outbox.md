@@ -1,4 +1,4 @@
-# ADR 002: Share one local SQLite journal and transactional action outbox
+# ADR 004: Share one local SQLite journal and transactional action outbox
 
 Status: accepted for a single-host demonstration.
 
@@ -43,3 +43,7 @@ and notification receipts. `tests/test_server.py` exercises the HTTP contract.
 [Recorded deployment](../evidence/deployment.json) demonstrates local two-API
 failover and one effect after worker restart; [resilience](../evidence/resilience.json)
 records worker/Collector/model interruption. These are local single-host results.
+
+## Alternatives considered
+
+An in-memory queue loses acknowledged work after a restart. A separate message broker adds a second durability boundary and a dual-write problem. A replicated database would improve host availability but adds deployment and recovery work beyond a single-host demo.

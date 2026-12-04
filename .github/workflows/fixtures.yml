@@ -30,4 +30,6 @@ jobs:
       - name: Committed fixtures are reproducible from the generator
         run: |
           python tools/make_fixtures.py --out /tmp/regen
-          diff -r fixtures /tmp/regen
+          python tools/make_fixtures.py --verified-advanced --out /tmp/regen
+          # sources/ holds authored configuration inputs read by the discovery tests.
+          diff -r --exclude=sources fixtures /tmp/regen

@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-04T15:46:40.443141+00:00",
+  "repository": "parzival-xol/LazyBat-CHA-BAGAN-OPS-AI",
+  "branch": "hackathon/integration-lab",
+  "baseline_revision": "6a9961e7a72dd522ea7197f4af32b7048bd89a33",
+  "fault_revision": "a2952418a1a9859d6ded339c10973338351f62b9",
+  "index_preserved": true,
+  "scope": "Isolated deliberate HTTP capacity fault; no production workload or main-branch merge",
+  "published": true
+}
