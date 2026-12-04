@@ -1,0 +1,52 @@
+{
+  "worker": {
+    "name": "agent-worker-1",
+    "status": "ok",
+    "lastHeartbeat": "2s ago",
+    "version": "0.9.3",
+    "uptime": "6d 4h"
+  },
+  "queue": {
+    "name": "Approvals & tool calls",
+    "depth": 17,
+    "consumers": 4,
+    "oldestItemAge": "8m",
+    "status": "warn"
+  },
+  "instances": [
+    {
+      "name": "api-1 · 10.0.2.14",
+      "status": "ok",
+      "p95": "96ms",
+      "rps": "812/s",
+      "note": "Serving all traffic"
+    },
+    {
+      "name": "api-2 · 10.0.2.15",
+      "status": "critical",
+      "p95": "—",
+      "rps": "0/s",
+      "note": "Down since 14:41"
+    }
+  ],
+  "alerts": [
+    {
+      "title": "Error budget burn · ledger-service",
+      "tone": "critical",
+      "state": "Firing",
+      "detail": "3.4x over 1 day, started 13:58"
+    },
+    {
+      "title": "Approval backlog",
+      "tone": "warn",
+      "state": "Firing",
+      "detail": "17 approvals waiting; oldest item is 8 minutes old"
+    },
+    {
+      "title": "Synthetic canary · eu-west-1",
+      "tone": "info",
+      "state": "Cleared",
+      "detail": "One failed probe at 14:32; recovered at 14:33"
+    }
+  ]
+}

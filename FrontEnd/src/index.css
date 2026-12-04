@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: #0f1d17;
+  --surface: #162a21;
+  --raised: #1d3629;
+  --line: #2c4a39;
+  --ink: #e6f0e8;
+  --muted: #9db5a5;
+  --primary: #5db887;
+  --primary-hover: #7bcb9f;
+  --on-primary: #0b1510;
+  --gold: #e3c26b;
+  --critical: #f0645f;
+  --warn: #f2b544;
+  --ok: #8fe3b5;
+  --info: #6bb8d6;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --font-sans: "Rubik", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Roboto Mono", monospace;
+
+  /* Mascot-only colors from the design file. */
+  --mascot-shadow: #000000;
+  --mascot-trunk: #7a5c45;
+  --mascot-leaf-deep: #3e9b6e;
+  --mascot-leaf-light: #86d3a5;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply font-sans antialiased;
+    min-height: 100vh;
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}

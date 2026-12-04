@@ -1,0 +1,135 @@
+/* Sardar the tree-robot. States: idle, working, droop. */
+
+.sardar .sway {
+  transform-box: view-box;
+  transform-origin: 60px 118px;
+  animation: sway 4.5s ease-in-out infinite;
+}
+
+.sardar .eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5s infinite;
+}
+
+.sardar .wave {
+  transform-box: view-box;
+  transform-origin: 78px 92px;
+  animation: wave 3s ease-in-out infinite;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+
+/* Agent is working: quicker, busier. */
+.sardar.working .sway {
+  animation-duration: 1.8s;
+}
+.sardar.working .wave {
+  animation-duration: 0.9s;
+}
+
+/* Blocked or failed: stops swaying, canopy droops. */
+.sardar.droop .sway {
+  animation: none;
+  transform: rotate(-4deg);
+}
+.sardar.droop .wave {
+  animation: none;
+}
+.sardar.droop .canopy {
+  transform: translateY(4px);
+}
+.sardar.droop .eye {
+  transform: scaleY(0.5);
+}
+
+/* Sidebar trees. */
+.tree .tree-sway {
+  transform-box: view-box;
+  transform-origin: 20px 56px;
+  animation: sway 5s ease-in-out infinite;
+}
+.tree:nth-child(2) .tree-sway {
+  animation-delay: -1.5s;
+}
+.tree:nth-child(3) .tree-sway {
+  animation-delay: -3s;
+}
+
+/* Floating leaves: empty state only, maximum three. */
+.leaf {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 6px;
+  border-radius: 6px 0;
+  background: var(--mascot-leaf-light);
+  opacity: 0;
+  animation: drift 9s ease-in infinite;
+}
+.leaf:nth-child(1) {
+  left: 10%;
+}
+.leaf:nth-child(2) {
+  left: 42%;
+  animation-delay: -3s;
+}
+.leaf:nth-child(3) {
+  left: 72%;
+  animation-delay: -6s;
+}
+
+@keyframes drift {
+  0% {
+    transform: translate(0, -10px) rotate(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(24px, 120px) rotate(160deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sardar *,
+  .tree *,
+  .leaf {
+    animation: none !important;
+  }
+
+  .leaf {
+    opacity: 0;
+  }
+}
