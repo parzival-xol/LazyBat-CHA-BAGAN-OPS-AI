@@ -4,4 +4,4 @@ metadata:
   name: ledger-capacity
   namespace: cha-bagan-demo
 data:
-  maxConnections: "20"
+  maxConnections: "1"
