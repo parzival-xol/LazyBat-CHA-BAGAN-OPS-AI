@@ -183,11 +183,12 @@ worker/Collector/model interruption. The pipeline evidence includes real backend
 queries and a 90-second Collector outage. Page/controller alert conditions in
 the resilience proof are explicitly injected.
 
-Git remediation creates real local branches/commits and durable PR-request
-artifacts; approval, CI and sync confirmations are local stand-ins. Execute/undo
-recover matching durable intents after process interruption. An already synced
-cluster rollback remains `HELD` for separate approval. No hosted PR/CI or actual
-cluster synchronization is claimed. Roles are local labels, not production IAM;
+[Real GitHub/Actions/Argo integration](docs/REAL_INTEGRATIONS.md) is now verified
+through a closed incident: hosted PR, successful exact-head CI, actual merge and
+controller sync, then13,258 real HTTP requests with zero errors over five minutes.
+The explicit operator decision is recorded as an authenticated application-approval
+status, not a native PR review. Offline adapters remain for fixture tests.
+A synced rollback still requires a separately approved compensating Git change. Roles are local labels, not production IAM;
 SQLite is single-host storage. Budget coverage is partial, organizer calibration
 truth is unavailable, and supplied J's inconsistent no-overflow evidence causes
 abstention. Frontend connection/browser validation is recorded in [frontend evidence](docs/evidence/frontend.json).

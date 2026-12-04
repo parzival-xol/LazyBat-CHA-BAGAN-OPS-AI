@@ -487,7 +487,7 @@ def noise_changes() -> list[dict]:
     ]
 
 
-def adv_scenario(sid: str, seed: int) -> dict:
+def adv_scenario(sid: str, seed: int, verified=False) -> dict:
     rng = random.Random(f"{seed}-adv-{sid}")
     N = ADV_MIN
     base = [diurnal(i) for i in range(N)]
@@ -516,12 +516,18 @@ def adv_scenario(sid: str, seed: int) -> dict:
         changes += [change("gitops", 36, controller="argocd", app="services", event="sync", image="payments-api:2.14.0", initiated_by="auto-sync", result="Succeeded"),
                     gitc(30, "d41c9e0", "farhana.akter@kolapata.example", MESH_FILE, "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "1024", "10", "limit ledger queue")]
     elif sid == "J":
+        # The overnight replay needs a delayed batch peak for the earlier cap to bind.
+        if verified:
+            for i in range(inc,N):
+                base[i] += 6000
         for i in range(N - 180, N):
             uo[i] = max(0.0, (base[i] - 5200) / base[i]) * 0.6
         changes += [gitc(180, "0be7f11", "nadia.islam@kolapata.example", MESH_FILE, "trafficPolicy.connectionPool.tcp.maxConnections", "200", "60", "right-size ledger pool"),
                     gitc(5, "77c2d10", "ci-bot@kolapata.example", "deployments/notification-service.yaml", "spec.template.metadata.annotations.version", "v3.1.0", "v3.1.1",
                          "bump notification-service", repo="infra/services")]
     elif sid == "K":
+        if verified:
+            ctx["configuration_snapshot"] = True
         window(app5, inc, N, 0.06)
         changes += [change("feature_flag", 30, provider="flagd", flag="ledger.strict-idempotency", previous="off", current="on", actor="ops-console"),
                     change("k8s_audit", 29, verb="patch", resource="configmap/ledger-limits", user="sabbir.r@kolapata.example", note="no Git commit")]
@@ -666,6 +672,12 @@ def adv_scenario(sid: str, seed: int) -> dict:
                         cumulate(charge, rng)))
     for x in s:
         x.setdefault("type", "counter")
+    if sid == "N" and verified:
+        for le in ("300", "+Inf"):
+            per_min = [base[i] * (1-lat_slow[i] if le=="300" else 1) for i in range(N)]
+            s.append(adv_series("istio_request_duration_milliseconds_bucket",
+                                {"reporter": "destination", "destination_service": "ledger-service",
+                                 "route": "/ledger/entries", "le": le}, cumulate(per_min,rng)))
 
     # OTLP traces: legacy and stable attribute names mixed; broken propagation in I; everything sampled out in P
     has = lambda arr: any(v > 0 for v in arr[-30:])
@@ -695,10 +707,38 @@ def adv_scenario(sid: str, seed: int) -> dict:
             msg = {"UO": "upstream connect error or disconnect/reset before headers. reset reason: overflow",
                    "UH": "no healthy upstream"}.get(flags, "upstream returned 503")
             logs.append(otlp_log("payments-api", minutes, "WARN", msg, trace_id=tid, attrs={"Service_Name": "payments-api"} if k == 3 else None))
+    if sid == "I" and verified:
+        # Independent application failures on the new image, visible on both sides of the hop.
+        app_rate = [0.02 * base[i] if i >= inc else 0 for i in range(N)]
+        app_counts = cumulate(app_rate, rng)
+        for reporter in ("source", "destination"):
+            s.append(adv_series("istio_requests_total", {"reporter": reporter, "source_workload": "gateway-edge",
+                                "destination_service": "payments-api", "response_code": "503", "response_flags": "-",
+                                "destination_version": "2.14.0"}, app_counts))
+        tid = f"{rng.getrandbits(128):032x}"
+        traces.append(otlp_span(tid, f"{rng.getrandbits(64):016x}", None, "payments-api", "SERVER",
+                                "POST /v1/payments/charge", 20 * 60000, 40, 503,
+                                {"http.route": "/v1/payments/charge", "service.version": "2.14.0"}))
+        logs.append(otlp_log("payments-api", 20, "ERROR", "New charge serializer raised SchemaError",
+                             trace_id=tid, attrs={"exception.type": "SchemaError", "service.version": "2.14.0"}))
     if sid == "O":
         for svc in ["kyc-service", "fx-rates-service", "settlement-service", "notification-service", "gateway-edge", "risk-scoring", "merchant-portal",
                     "invoice-service", "payout-service", "audit-service", "fraud-rules", "card-vault", "webhook-dispatcher", "report-builder", "auth-service"]:
-            logs.append(otlp_log(svc, 29, "ERROR", f"ALERT firing: {svc} error rate above threshold", attrs={"alertname": "HighErrorRate"}))
+            if not verified:
+                logs.append(otlp_log(svc, 29, "ERROR", f"ALERT firing: {svc} error rate above threshold", attrs={"alertname": "HighErrorRate"}))
+                continue
+            tid = f"{rng.getrandbits(128):032x}"
+            caller = f"{rng.getrandbits(64):016x}"
+            root = f"{rng.getrandbits(64):016x}"
+            traces.append(otlp_span(tid, caller, None, svc, "CLIENT", "payments-api", 29 * 60000, 50, 503,
+                                    {"server.address": "payments-api"}))
+            traces.append(otlp_span(tid, root, caller, "payments-api", "SERVER", "POST /v1/payments/charge",
+                                    29 * 60000, 40, 503, {"http.route": "/v1/payments/charge"}))
+            traces.append(otlp_span(tid, f"{rng.getrandbits(64):016x}", root, "payments-api", "CLIENT",
+                                    "ledger-service", 29 * 60000, 30, 503, {"server.address": "ledger-service",
+                                    "upstream_cluster": LEDGER_CLUSTER, "response_flags": "UO"}))
+            logs.append(otlp_log(svc, 29, "ERROR", f"ALERT firing: {svc} error rate above threshold",
+                                 trace_id=tid, attrs={"alertname": "HighErrorRate"}))
 
     title = ADV.get(sid) or VARIANTS[sid][0]
     changes.sort(key=lambda c: c["at"])
@@ -862,9 +902,17 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261203)
     ap.add_argument("--verbose", action="store_true", help="also write named-field JSON under fixtures/verbose/")
     ap.add_argument("--skip-advanced", action="store_true")
+    ap.add_argument("--verified-advanced", action="store_true", help="write only additional I/J/K/N/O demonstration replays")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    if a.verified_advanced:
+        folder = out / "advanced" / "verified"
+        folder.mkdir(parents=True, exist_ok=True)
+        for sid in "IJKNO":
+            doc=adv_scenario(sid,a.seed,verified=True)
+            (folder/f"scenario-{sid}.json").write_text(json.dumps(doc,separators=(",",":")),encoding="utf-8")
+        return
     index = write_part1(out, a.seed, a.verbose)
     (out / "index.json").write_text(json.dumps({"seed": a.seed, "window": {"start": iso(WINDOW_START), "end": iso(WINDOW_END)},
                                                 "scenarios": index}, indent=2), encoding="utf-8")

@@ -24,7 +24,7 @@ export function Panel({
       )}
     >
       {(title || actions) && (
-        <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
+        <header className="flex items-start justify-between gap-4 border-b border-line bg-canvas px-4 py-3">
           <div className="min-w-0">
             {title && <h2 className="text-base font-medium text-ink">{title}</h2>}
             {subtitle && <p className="mt-1 text-xs text-muted">{subtitle}</p>}

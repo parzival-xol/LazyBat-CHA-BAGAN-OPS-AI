@@ -1,4 +1,4 @@
-# ADR 004: Enforce policy outside model output
+# ADR 002: Enforce policy outside model output
 
 Status: accepted for the implemented bounded agent and operator command paths.
 
@@ -46,3 +46,7 @@ tests and application tests. Captured real outputs are retained in
 validated comparison; the latter retains a completed model comparison but ends
 the agent in `NEEDS_REVIEW` without executing an action. Neither is an accuracy
 benchmark or permission to bypass operator review.
+
+## Alternatives considered
+
+A prompt-only policy cannot validate its own evidence or prevent a forbidden tool call. Giving operators sole responsibility for checking generated payloads leaves a race between review and dispatch. Code checks at both boundaries retain operator control at the cost of extra refusal paths.

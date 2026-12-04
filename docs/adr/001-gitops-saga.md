@@ -1,7 +1,8 @@
-# ADR 003: Restore Git desired state through a compensable review saga
+# ADR 001: Restore Git desired state through a compensable review saga
 
 Status: accepted; pure saga, application outbox integration and crash-recoverable
-local Git adapter implemented. Hosted workflow integration is not claimed.
+local Git adapter implemented. Hosted GitHub/Actions and a real local Argo CD
+controller are now integrated and measured; see [real integration evidence](../REAL_INTEGRATIONS.md).
 
 Context: directly patching a controller-owned cluster object can appear to fix
 an incident until Argo CD or Flux reconciles it back. Reverting a whole commit
@@ -44,3 +45,19 @@ separately approved Git rollback; recording the remaining compensation plan does
 not complete it. `tests/test_saga.py` covers policy, local Git contracts and
 execute/undo crash recovery on Windows and Linux; application tests cover the
 integrated local saga. Hosted GitOps operation is not claimed by these tests.
+
+## Hosted extension (2026-12-04)
+
+The live adapter replaces operator assertions with provider API observations.
+Approval binds a real repository-authorized native review or an explicitly
+configured authenticated application-approval status to the exact plan/head.
+The demo uses the latter and does not claim a native review. PR and deployed
+merge SHAs remain distinct. Argo automatic sync is observed rather than overridden.
+Fresh real HTTP counters and the live resource field gate five-minute recovery.
+Network operations run outside SQLite locks, with fenced results, bounded retries
+and shared action reservations. The success-path integration is measured;
+post-sync compensation still requires a new approved Git change.
+
+## Alternatives considered
+
+A direct Kubernetes patch has lower latency, but reconciliation can restore the faulty Git value. A whole-commit revert also removes unrelated edits. A field-level PR leaves ownership with Git and requires an additional review and sync cycle.

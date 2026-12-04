@@ -29,11 +29,23 @@ def failure_modes(spans):
     return results
 
 
+def cohort_rates(requests, shed, canary, canary_errors):
+    successes = canary - canary_errors if canary is not None and canary_errors is not None else None
+    return dict(observed_requests=requests, shed_requests=shed,
+                shed_rate=shed / requests if requests and shed is not None else None,
+                canary_health=dict(requests=canary, successful_requests=successes,
+                                   success_rate=successes / canary if canary and successes is not None else None))
+
+
 def enrich(report, data):
     impact = report['impact']
     rows = [r for r in data['requests'] if r['service'] == 'payments-api']
-    impact['shed_rate'] = sum(bool(r['mesh_rejected']) for r in rows) / len(rows) if rows else None
+    requests = [r for r in rows if r['attempt_number'] == 1]
+    canary = [r for r in requests if r['is_canary']]
+    impact.update(cohort_rates(len(requests), sum(r['mesh_rejected'] for r in requests),
+                               len(canary), sum(r['outcome'] == 'error' for r in canary)))
     failed = sum(r['outcome'] == 'error' for r in rows)
+    impact.update(failed_attempts=failed, observed_attempts=len(rows))
     impact['failed_attempt_rate'] = failed / len(rows) if rows else None
     metrics = data['metric_series']
     report['failure_modes']=failure_modes(data['trace_spans'])
@@ -47,7 +59,8 @@ def enrich(report, data):
         retried = sum(m['value'] for m in retries)
         impact['retry_counters'] = dict(attempts=total, retries=retried, evidence=totals+retries)
         impact['load_amplification'] = total / (total-retried) if total > retried else None
-        impact['attempts_per_failed_request'] = failed / impact['errors'] if impact['errors'] else None
+        failed_requests = sum(r['outcome'] == 'error' for r in requests)
+        impact['attempts_per_failed_request'] = failed / failed_requests if failed_requests else None
     report['blast_radius'] = dict(services=sorted({r['service'] for r in rows if r['outcome'] == 'error'}),
                                  routes=impact['affected_routes'], pods=[])
     # A short window alone cannot establish a paging tier.

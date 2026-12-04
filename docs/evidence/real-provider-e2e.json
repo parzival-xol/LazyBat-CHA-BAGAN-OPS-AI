@@ -1,0 +1,137 @@
+{
+  "at": "2026-12-04T16:40:21.896168+00:00",
+  "result": "PASS",
+  "scope": "Completed real provider/controller/HTTP lifecycle; controlled deliberate workload, not production recovery",
+  "pr": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/pull/3",
+  "pr_head": "75d438fd222b7e5801373ff5314e4589c27b4721",
+  "merge_revision": "d0faf33ee8a27e07a4ab2fe8a1f78da1340f060b",
+  "merged_at": "2026-12-04T16:13:23Z",
+  "merged_by": "21mam",
+  "approval": {
+    "actor": "parzival-xol",
+    "revision": "75d438fd222b7e5801373ff5314e4589c27b4721",
+    "plan_digest": "aae306fd808957eb2639f6b84f459a1e62c8a7607a57da6aa4d78f9096c0c4e4",
+    "status_id": 60681407273,
+    "repository_permission": "admin",
+    "source": "github-application-approval",
+    "url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/pull/3"
+  },
+  "approval_note": "Authenticated application approval status, not a native GitHub review; recorded after external operator merge",
+  "ci": {
+    "revision": "75d438fd222b7e5801373ff5314e4589c27b4721",
+    "checks": [
+      {
+        "name": "check",
+        "id": 145172846670,
+        "url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370798387/job/145172846670"
+      },
+      {
+        "name": "frontend",
+        "id": 145172846128,
+        "url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/actions/runs/47370798387/job/145172846128"
+      }
+    ],
+    "source": "github-actions"
+  },
+  "verified_controller_snapshot": {
+    "revision": "d0faf33ee8a27e07a4ab2fe8a1f78da1340f060b",
+    "finished_at": "2026-12-04T16:14:14Z",
+    "observed_at": "2026-12-04T16:29:17.494921+00:00",
+    "sync": {
+      "status": "Synced",
+      "comparedTo": {
+        "source": {
+          "repoURL": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI",
+          "path": "stack/kubernetes/demo",
+          "targetRevision": "hackathon/integration-lab"
+        },
+        "destination": {
+          "server": "https://kubernetes.default.svc",
+          "namespace": "cha-bagan-demo"
+        }
+      },
+      "revision": "d0faf33ee8a27e07a4ab2fe8a1f78da1340f060b"
+    },
+    "health": {
+      "status": "Healthy",
+      "lastTransitionTime": "2026-12-04T15:51:00Z"
+    }
+  },
+  "current_controller": {
+    "sync": {
+      "status": "Synced",
+      "comparedTo": {
+        "source": {
+          "repoURL": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI",
+          "path": "stack/kubernetes/demo",
+          "targetRevision": "hackathon/integration-lab"
+        },
+        "destination": {
+          "server": "https://kubernetes.default.svc",
+          "namespace": "cha-bagan-demo"
+        }
+      },
+      "revision": "88fc86dd2f6f91c4932a3183dd1ec4d9b67995f3"
+    },
+    "health": {
+      "status": "Healthy",
+      "lastTransitionTime": "2026-12-04T15:51:00Z"
+    },
+    "capacity": "20",
+    "note": "The integration branch advanced after the completed run; do not overwrite later Git changes or rewrite the closed historical verification"
+  },
+  "verification": {
+    "cause_removed": true,
+    "symptom_resolved": true,
+    "hold_satisfied": true,
+    "observation": {
+      "window": {
+        "start": "2026-12-04T16:24:24.337945+00:00",
+        "end": "2026-12-04T16:29:24.523794+00:00"
+      },
+      "configuration": {
+        "data.maxConnections": "20"
+      },
+      "source": "cha-bagan-real-http-demo",
+      "mode": "live-http-counters",
+      "sample_count": 301
+    },
+    "source": "provider-resource-and-live-http-counters",
+    "evidence": [
+      {
+        "observation": {
+          "window": {
+            "start": "2026-12-04T16:24:24.337945+00:00",
+            "end": "2026-12-04T16:29:24.523794+00:00"
+          },
+          "configuration": {
+            "data.maxConnections": "20"
+          },
+          "source": "cha-bagan-real-http-demo",
+          "mode": "live-http-counters",
+          "sample_count": 301
+        },
+        "slo": {
+          "eligible": 13258,
+          "errors": 0,
+          "error_rate": 0.0,
+          "burn_rate": 0.0,
+          "objective": 0.999,
+          "method": "occurrences",
+          "coverage_seconds": 300,
+          "low_traffic": false,
+          "no_data": false,
+          "gap_intervals": [],
+          "observed_budget": {
+            "allowed": 13.258000000000012,
+            "consumed": 0,
+            "remaining": 13.258000000000012,
+            "scope": "observed window; not a complete 30-day budget"
+          },
+          "tiers": []
+        }
+      }
+    ]
+  },
+  "incident_state": "CLOSED"
+}

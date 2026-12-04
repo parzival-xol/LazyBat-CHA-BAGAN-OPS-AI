@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-04T15:14:05.008004+00:00",
+  "at": "2026-12-04T17:17:32.799641+00:00",
   "checks": [
     {
       "command": "python -m unittest discover -s tests",
@@ -50,6 +50,38 @@
     {
       "command": "git diff HEAD --check",
       "result": "PASS"
+    },
+    {
+      "command": "python -m unittest discover -s tests -q",
+      "tests": 189,
+      "result": "PASS",
+      "seconds": 131.225,
+      "scope": "Final hosted integration corrections included"
+    },
+    {
+      "command": "npm test; npm run build",
+      "tests": 7,
+      "result": "PASS"
+    },
+    {
+      "command": "python -m unittest discover -s tests -q",
+      "tests": 196,
+      "seconds": 186.27,
+      "result": "PASS",
+      "scope": "Final I\u2013O, Section 17, controls, learning and hosted adapter workspace"
+    },
+    {
+      "command": "npm test; npm run build",
+      "tests": 7,
+      "result": "PASS",
+      "scope": "Connected frontend, production build and served F comparison verified"
+    },
+    {
+      "command": "Regenerate both original fixtures and --verified-advanced; compare JSON content hashes after line-ending normalization",
+      "files": 44,
+      "result": "PASS"
     }
-  ]
+  ],
+  "real_provider_e2e": "real-provider-e2e.json",
+  "judging_report": "../JUDGING_VERIFICATION.md"
 }

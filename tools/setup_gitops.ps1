@@ -19,11 +19,10 @@ if (-not (Test-Path $manifest)) {
     if ($LASTEXITCODE -ne 0) { throw 'Official Argo CD manifest download failed' }
 }
 Kube apply -n argocd --server-side --force-conflicts -f $manifest
+Kube patch deployment argocd-repo-server -n argocd --patch-file (Join-Path $repo 'stack/kubernetes/argocd-repo-patch.yaml')
 # shortcut: one disposable local cluster uses admin; use a scoped account before sharing the endpoint.
 Kube patch service argocd-server -n argocd --type merge --patch-file (Join-Path $repo 'stack/kubernetes/argocd-service-patch.yaml')
 Kube rollout status deployment/argocd-server -n argocd --timeout=300s
-Kube rollout status deployment/argocd-repo-server -n argocd --timeout=300s
-Kube rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
 $certificate = Kube get secret argocd-secret -n argocd -o 'jsonpath={.data.tls\.crt}'
 [IO.File]::WriteAllBytes((Join-Path $local 'argocd-ca.pem'), [Convert]::FromBase64String($certificate))
 $password = Kube get secret argocd-initial-admin-secret -n argocd -o 'jsonpath={.data.password}'
@@ -44,4 +43,6 @@ print('TLS-verified Argo CD session saved outside repository')
 '@ | Set-Content -Encoding UTF8 $sessionScript
 $password | python $sessionScript $local
 if ($LASTEXITCODE -ne 0) { throw 'TLS-verified Argo CD login failed' }
+Kube rollout status deployment/argocd-repo-server -n argocd --timeout=300s
+Kube rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
 if ($ApplyApplication) { Kube apply -f (Join-Path $repo 'stack/kubernetes/argocd-application.yaml') }

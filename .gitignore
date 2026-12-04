@@ -16,3 +16,4 @@ scenario-*.sqlite3
 platform.sqlite3
 platform.sqlite3-*
 .pipeline-*.json
+.local/

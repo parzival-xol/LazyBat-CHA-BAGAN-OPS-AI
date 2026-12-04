@@ -1,0 +1,77 @@
+{
+  "at": "2026-12-04T16:31:51.540914+00:00",
+  "scope": "Real isolated provider/controller/HTTP workload; attribution seeded from deliberate Git fault, no production customer recovery claim",
+  "report_id": 1,
+  "state": "CLOSED",
+  "saga_status": "VERIFIED",
+  "plan_digest": "aae306fd808957eb2639f6b84f459a1e62c8a7607a57da6aa4d78f9096c0c4e4",
+  "revision": "75d438fd222b7e5801373ff5314e4589c27b4721",
+  "deployed_revision": "d0faf33ee8a27e07a4ab2fe8a1f78da1340f060b",
+  "provider": {
+    "status": "pr_open",
+    "revision": "75d438fd222b7e5801373ff5314e4589c27b4721",
+    "pr": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/pull/3",
+    "pr_number": 3,
+    "branch": "remediation/9c84e214f95e3536573245c54bb202324adc8c2f599d2b4f0645150d596e8d67",
+    "publication": "github",
+    "digest": "30530368854f888e4230ede04b0df0dc7febedbf1964b6f487ce32e2a7584c8d"
+  },
+  "observation": {
+    "status": "observed",
+    "source": "provider-api",
+    "at": "2026-12-04T16:29:24.709221+00:00"
+  },
+  "verification": {
+    "cause_removed": true,
+    "symptom_resolved": true,
+    "hold_satisfied": true,
+    "observation": {
+      "window": {
+        "start": "2026-12-04T16:24:24.337945+00:00",
+        "end": "2026-12-04T16:29:24.523794+00:00"
+      },
+      "configuration": {
+        "data.maxConnections": "20"
+      },
+      "source": "cha-bagan-real-http-demo",
+      "mode": "live-http-counters",
+      "sample_count": 301
+    },
+    "source": "provider-resource-and-live-http-counters",
+    "evidence": [
+      {
+        "observation": {
+          "window": {
+            "start": "2026-12-04T16:24:24.337945+00:00",
+            "end": "2026-12-04T16:29:24.523794+00:00"
+          },
+          "configuration": {
+            "data.maxConnections": "20"
+          },
+          "source": "cha-bagan-real-http-demo",
+          "mode": "live-http-counters",
+          "sample_count": 301
+        },
+        "slo": {
+          "eligible": 13258,
+          "errors": 0,
+          "error_rate": 0.0,
+          "burn_rate": 0.0,
+          "objective": 0.999,
+          "method": "occurrences",
+          "coverage_seconds": 300,
+          "low_traffic": false,
+          "no_data": false,
+          "gap_intervals": [],
+          "observed_budget": {
+            "allowed": 13.258000000000012,
+            "consumed": 0,
+            "remaining": 13.258000000000012,
+            "scope": "observed window; not a complete 30-day budget"
+          },
+          "tiers": []
+        }
+      }
+    ]
+  }
+}

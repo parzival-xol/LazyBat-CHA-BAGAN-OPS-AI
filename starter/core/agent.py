@@ -85,6 +85,7 @@ def run(outputs, config, tools, evidence, *, control, clock=monotonic, record=No
             refs = output.get('evidence')
             if not isinstance(refs,list) or any(not isinstance(r,str) or r not in evidence for r in refs):
                 raise ValueError('Unknown or malformed evidence references.')
+            step['evidence']=refs
             step['guardrail']['layer'] = 'tool'
             if name not in allowed or name not in tools:
                 raise ValueError('Tool is not allowlisted.')

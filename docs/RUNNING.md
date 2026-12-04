@@ -188,3 +188,11 @@ records show observed coverage rather than claiming a full 30-day history.
 
 See [FRONTEND.md](FRONTEND.md) for development commands, API routing, operator
 commands and cached read-only behavior. Compose builds and serves it on port 5173.
+
+## Real GitHub and GitOps path
+
+Use [github-argocd.example.yaml](../starter/config/github-argocd.example.yaml)
+with credentials in the named process environment variables. The measured
+[real integration](REAL_INTEGRATIONS.md) reached CLOSED/VERIFIED, independently
+of the default fixture demo. Read its approval-source and production-scope limits
+before interpreting local role switching as production authentication.

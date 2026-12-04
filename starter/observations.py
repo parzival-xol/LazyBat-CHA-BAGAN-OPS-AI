@@ -4,6 +4,7 @@ from datetime import datetime,timedelta
 import math
 
 from adapters import AdapterError
+from core.impact import cohort_rates
 from core.slo import increments
 from telemetry import normalize
 
@@ -28,12 +29,25 @@ def live_impact(records,config):
     settings=config['services']['payments-api']
     total=errors=0
     selected={name:[] for name in ('http_requests_total','http_requests_errors_total')}
+    cohort_totals = []
+    canary_errors = {}
+    cohort_labels_complete = True
     excluded={r['id']:0 for r in config['exclusions'] if r['enabled']}
     for record in records:
         labels=record.get('labels',{})
         if record.get('name') not in selected or labels.get('service')!='payments-api' or labels.get('source')!='gateway-edge':continue
         value=count(record)
         if value is None:return dict(error_rate=None,burn_5m=None,objective=settings['objective'],reason='Counter gap or insufficient live coverage.')
+        if not {'attempt_number', 'is_canary', 'mesh_rejected'} <= labels.keys():
+            cohort_labels_complete = False
+        elif float(labels['attempt_number']) == 1:
+            canary = str(labels['is_canary']).lower() == 'true'
+            shed = str(labels['mesh_rejected']).lower() == 'true'
+            population = tuple(sorted(labels.items()))
+            if record['name'] == 'http_requests_total':
+                cohort_totals.append((value, canary, shed, population))
+            elif canary:
+                canary_errors[population] = canary_errors.get(population, 0) + value
         matched=[]
         for rule in config['exclusions']:
             if not rule['enabled']:continue
@@ -47,10 +61,20 @@ def live_impact(records,config):
         if record['name']=='http_requests_total':
             for name in matched:excluded[name]+=value
         if not matched:selected[record['name']].append(value)
-    if not all(selected.values()):return dict(error_rate=None,burn_5m=None,objective=settings['objective'],reason='Complete labelled gateway counters are unavailable.')
+    cohorts = cohort_rates(None, None, None, None)
+    if cohort_labels_complete and cohort_totals:
+        canary_total = sum(value for value, canary, _, _ in cohort_totals if canary)
+        covered = all(population in canary_errors for value, canary, _, population in cohort_totals if canary and value)
+        error_count = sum(canary_errors.values()) if covered else None
+        if error_count is not None and not 0 <= error_count <= canary_total:
+            raise ValueError('Invalid live canary counter populations.')
+        cohorts = cohort_rates(sum(v for v, _, _, _ in cohort_totals),
+                               sum(v for v, _, shed, _ in cohort_totals if shed), canary_total, error_count)
+    if not all(selected.values()):return dict(error_rate=None,burn_5m=None,objective=settings['objective'],reason='Complete labelled gateway counters are unavailable.',**cohorts)
     total=sum(selected['http_requests_total']);errors=sum(selected['http_requests_errors_total'])
     if total<=0 or not math.isfinite(total+errors) or not 0<=errors<=total:raise ValueError('Invalid live gateway counter populations.')
     return dict(eligible=total,errors=errors,objective=settings['objective'],error_rate=errors/total,
+                **cohorts,
                 burn_5m=(errors/total)/(1-settings['objective']),excluded=excluded,source='live gateway counters',
                 paging='Paired long windows require complete stored counter history.')
 

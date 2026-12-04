@@ -20,7 +20,8 @@ from pathlib import Path
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 VARIANTS=tuple(sorted(path.stem for path in (FIXTURES/'advanced/variants').glob('*.json')))
-SCENARIOS=tuple('ABCDEFGHIJKLMNOPQR')+VARIANTS
+VERIFIED_SCENARIOS=tuple('verified-'+s for s in 'IJKNO')
+SCENARIOS=tuple('ABCDEFGHIJKLMNOPQR')+VARIANTS+VERIFIED_SCENARIOS
 
 
 def load_scenario(sid: str, corrected: bool = False) -> dict:
@@ -39,7 +40,14 @@ def load_scenario(sid: str, corrected: bool = False) -> dict:
 
 def load_advanced(sid: str) -> dict:
     """Load a Part II scenario (72 h counters, OTLP replay, change events)."""
-    return json.loads((FIXTURES / "advanced" / f"scenario-{sid}.json").read_text(encoding="utf-8"))
+    enhanced = sid in VERIFIED_SCENARIOS
+    letter = sid.removeprefix('verified-') if enhanced else sid
+    folder = FIXTURES / "advanced"
+    if enhanced: folder = folder / "verified"
+    data = json.loads((folder / f"scenario-{letter}.json").read_text(encoding="utf-8"))
+    data['fixture_provenance'] = ('Augmented demonstration' if enhanced else 'Original supplied fixture')
+    if enhanced: data['scenario']=sid
+    return data
 
 
 def load_variant(name: str) -> dict:

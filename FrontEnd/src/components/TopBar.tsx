@@ -1,7 +1,7 @@
 import { ChevronDown, Power } from "lucide-react";
 import { Badge, Button } from "./ui";
 
-export type Role = "SRE" | "Owner";
+export type Role = "SRE" | "Team lead" | "Owner";
 
 export function TopBar({
   scenarios,
@@ -27,18 +27,18 @@ export function TopBar({
   controlDisabledReason?: string;
 }) {
   const selectClass =
-    "h-8 appearance-none rounded-control border border-line bg-raised pl-2 pr-7 text-xs text-ink hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50";
+    "h-11 min-h-11 max-w-full appearance-none rounded-control border border-line bg-raised pl-2 pr-7 text-sm text-ink hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-canvas/95 backdrop-blur">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-6">
+    <header className="sticky top-0 z-20 border-b border-line app-header">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-6">
         <div className="flex items-center gap-2 lg:hidden">
           <span className="text-sm font-medium">Cha-Bagan</span>
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-muted">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-muted">
           Incident
-          <span className="relative">
+          <span className="relative min-w-0">
             <select
               aria-label="Incident"
               className={selectClass}
@@ -65,17 +65,18 @@ export function TopBar({
           </span>
         </label>
 
-        <label className="flex items-center gap-2 text-xs text-muted">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-muted">
           Role
-          <span className="relative">
+          <span className="relative min-w-0">
             <select
               aria-label="Role"
               className={selectClass}
               value={role}
               onChange={(event) => onRole(event.target.value as Role)}
             >
-              <option value="SRE">SRE</option>
-              <option value="Owner">Owner</option>
+              <option value="SRE">SRE / Operator</option>
+              <option value="Team lead">Team lead</option>
+              <option value="Owner">Service owner</option>
             </select>
             <ChevronDown
               size={12}
@@ -85,7 +86,7 @@ export function TopBar({
           </span>
         </label>
 
-        <Badge variant="unknown">
+        <Badge variant="unknown" className="h-11 shrink-0 px-3 text-sm">
           Autonomy {level}
         </Badge>
 
@@ -96,6 +97,7 @@ export function TopBar({
             </span>
           )}
           <Button
+            className="h-11 px-4 text-sm"
             variant={kill ? "secondary" : "danger"}
             onClick={onKill}
             aria-pressed={kill}

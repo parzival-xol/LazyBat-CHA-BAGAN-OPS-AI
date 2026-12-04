@@ -68,6 +68,11 @@ class ApplicationTest(unittest.TestCase):
             app.command(rid,'approve-follow-up',dict(self.payload(),expected_follow_up_digest=digest),'stale')
         approved=app.command(rid,'approve-follow-up',dict(self.payload(),expected_follow_up_digest=edited['follow_up_digest']),'approve-follow-up')
         self.assertEqual(approved['follow_up']['state'],'APPROVED')
+        reopened=app.command(rid,'plan-follow-up',dict(self.payload(),plan=plan),'edit-again')
+        with patch('application.time.time',return_value=4_000_000_000):
+            with self.assertRaisesRegex(ValueError,'timed out'):
+                app.command(rid,'approve-follow-up',dict(self.payload(),expected_follow_up_digest=reopened['follow_up_digest']),'late-follow')
+        self.assertEqual(app.store.get(rid)['follow_up']['state'],'ESCALATED')
 
     def test_viewer_cannot_approve_and_kill_switch_blocks_queued_write(self):
         app=self.app();rid=app.create('F')['report_id']
@@ -245,7 +250,10 @@ class ApplicationTest(unittest.TestCase):
 
     def test_queue_is_bound_to_original_plan_and_fresh_evidence(self):
         for edit in (True,False):
-            app=self.app();rid=app.create('F')['report_id'];self.approve(app,rid,f'approve-{edit}')
+            app=self.app();rid=app.create('F')['report_id']
+            if app.get(rid)['state']=='NEEDS_REVIEW':
+                app.command(rid,'confirm-attribution',self.payload(),'review-prior-edit')
+            self.approve(app,rid,f'approve-{edit}')
             app.command(rid,'execute',self.payload(),f'queue-{edit}')
             if edit:
                 app.command(rid,'edit-plan',dict(self.payload(),proposal={'trafficPolicy.connectionPool.tcp.maxConnections':'200'}),'edit')
@@ -256,6 +264,17 @@ class ApplicationTest(unittest.TestCase):
                     app.store.save(db,report,'contradictory_evidence')
             app.work_once()
             self.assertFalse(app.get(rid)['executed'])
+
+    def test_cli_cannot_approve_after_deadline_before_worker_sweep(self):
+        from application import Application
+        app=Application(self.path,dict(approvals=dict(timeout_minutes=0,on_timeout='escalate')))
+        rid=app.create('F')['report_id']
+        result=subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/'starter/scenario_a.py'),
+                'F','--db',self.path,'--approve','--report-id',str(rid),'--actor','lead','--reason','Late approval'],
+                capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(app.store.get(rid)['state'],'ESCALATED')
+        self.assertEqual(app.store.effect_count(rid),0)
 
     def test_rejected_incident_cannot_start_agent(self):
         app=self.app();rid=app.create('F')['report_id']

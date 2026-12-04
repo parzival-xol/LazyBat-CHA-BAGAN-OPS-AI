@@ -23,6 +23,8 @@ class Store:
                     kind TEXT NOT NULL,payload TEXT NOT NULL,key TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'pending',
                     created_at TEXT NOT NULL,error TEXT);
                 CREATE TABLE IF NOT EXISTS effects(key TEXT PRIMARY KEY,report_id INTEGER NOT NULL,body TEXT NOT NULL,at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS provider_actions(key TEXT PRIMARY KEY,report_id INTEGER NOT NULL,phase TEXT NOT NULL,
+                    plan_digest TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS corrections(id INTEGER PRIMARY KEY,mechanism TEXT NOT NULL,body TEXT NOT NULL);
             ''')
@@ -47,11 +49,21 @@ class Store:
     @staticmethod
     def now():return datetime.now(timezone.utc).isoformat()
 
+    @staticmethod
+    def action_count(db):
+        return db.execute("SELECT (SELECT count(*) FROM effects WHERE julianday(at)>=julianday('now','-1 hour')) + (SELECT count(*) FROM provider_actions WHERE julianday(at)>=julianday('now','-1 hour'))").fetchone()[0]
+
     def save(self,db,report,kind,details=None):
         if report.get('follow_up',{}).get('plan'):
             from core.load_shedding import digest
             report['follow_up_digest']=digest(report['follow_up']['plan'])
         if report.get('state')=='AWAITING_APPROVAL':report.setdefault('approval_requested_at',self.now())
+        follow=report.get('follow_up',{})
+        if follow.get('state')=='AWAITING_APPROVAL' and follow.get('plan'):
+            if kind=='plan-follow-up':follow['approval_requested_at']=self.now()
+            else:follow.setdefault('approval_requested_at',self.now())
+        saga=report.get('git_saga',{})
+        if saga.get('status')=='AWAITING_APPROVAL':saga.setdefault('approval_requested_at',self.now())
         if report.get('proposal') and report.get('attribution'):
             from core.incidents import plan_digest
             report['plan_digest']=plan_digest(report)
@@ -93,7 +105,22 @@ class Store:
         local=db.execute('SELECT body FROM settings WHERE key=?',(f'controls:{incident_id}',)).fetchone()
         controls=json.loads(local[0]) if local else dict(level='L1')
         controls['kill_switch']=bool(global_row and json.loads(global_row[0]).get('kill_switch'))
+        if controls['kill_switch']:
+            controls['configured_level']=controls['level']
+            controls['level']='L0'
         return controls
+
+    def replay(self,incident_id):
+        events=self.history(incident_id)
+        if not events:raise ValueError('No event stream for incident.')
+        timeline=[]
+        for event in events:
+            item={key:event[key] for key in ('id','kind','at','details')}
+            item['state']=event['snapshot'].get('state')
+            if event['kind']=='agent_step':
+                item['step']=event['snapshot']['agent']['trajectory'][-1]
+            timeline.append(item)
+        return dict(events[-1]['snapshot'],timeline=timeline)
 
     def effect_count(self,incident_id):
         with self.transaction() as db:

@@ -1,0 +1,25 @@
+# Merge with defaults: explicit live provider configuration; secrets stay in env.
+remediation:
+  adapter: github
+  repository: parzival-xol/LazyBat-CHA-BAGAN-OPS-AI
+  base: hackathon/integration-lab
+  required_checks: [check, frontend]
+  token_env: GITHUB_TOKEN
+  approval_mode: github_review # demo receipt uses application_status; see real integration guide
+gitops:
+  endpoint: https://localhost:18443
+  ca_file: ../.tools/argocd-ca.pem
+  application: cha-bagan-e2e
+  project: cha-bagan
+  repository: https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI
+  branch: hackathon/integration-lab
+  token_env: ARGOCD_TOKEN
+  resource:
+    namespace: cha-bagan-demo
+    resourceName: ledger-capacity
+    version: v1
+    kind: ConfigMap
+    group: ""
+recovery:
+  endpoint: http://127.0.0.1:18080
+  source: cha-bagan-real-http-demo

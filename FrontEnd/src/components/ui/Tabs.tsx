@@ -24,9 +24,9 @@ export function Tabs({
               onClick={() => onChange(item.id)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "shrink-0 border-b-2 px-3 py-2 text-sm transition-colors",
+                "min-h-11 shrink-0 rounded-t-control border-b-2 px-3 py-2 text-sm transition-colors",
                 active
-                  ? "border-primary font-medium text-ink"
+                  ? "border-primary bg-surface font-medium text-ink"
                   : "border-transparent text-muted hover:text-ink"
               )}
             >

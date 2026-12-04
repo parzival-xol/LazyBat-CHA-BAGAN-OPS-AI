@@ -44,6 +44,19 @@ integration evidence; a mocked HTTP endpoint remains a contract test only.
 
 ## Current prerequisites
 
-Read-only discovery found no reusable GitHub token or Git credential and no
-configured Kubernetes context. GitHub publication/CI and real reconciliation are
-**not verified** until authenticated access and a test target are available.
+Initial discovery found no usable credential; the named Git credential-manager
+account subsequently authenticated repository access. The isolated integration
+branch has been published while preserving the user's index. Cluster setup and
+PR/CI/sync/recovery verification completed; the real incident is CLOSED/VERIFIED.
+See [observed results and exact approval source](REAL_INTEGRATIONS.md).
+
+Ruling: opening a review PR is allowed for the human-recency hold because it
+proposes a change without deploying it. Exact-head human approval still gates
+CI progression/merge; emergency and other hard refusals remain enforced.
+
+Ruling: GitHub native reviews remain the default. The single-owner demonstration
+records the user's explicit approval as a separate authenticated GitHub application
+status, bound to the exact plan/head and checked for repository authority. The
+combined-status endpoint omits creator metadata, so validation reads status history.
+No native review or application-performed merge is claimed. Argo automatic sync is
+observed; a conflicting manual SHA sync is not forced.

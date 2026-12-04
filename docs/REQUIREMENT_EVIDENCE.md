@@ -14,23 +14,26 @@ Updated 2026-12-04. **Implemented/tested** describes local code and executable c
 | R8 72h SLO | Four paired tiers, resets/gaps, latency/merchant/route SLIs, low traffic, occurrences/timeslices and export. [SLO tests](../tests/test_slo.py), [advanced tests](../tests/test_advanced_scenarios.py), [rules](evidence/slo-rules.yaml). | Missing long windows stay unknown. Short fixtures do not establish a complete paging/budget period. |
 | R9 Correlation | Bounded queries, backend links, ID/exemplar joins, orphan CLIENT evidence and failed joins. [Adapters](../tests/test_adapters.py), [live investigation](../tests/test_live_investigation.py), measured [three-backend queries](PIPELINE_EVIDENCE.md). | Fixture query syntax is restricted; `/changes` is a local aggregation contract, not four vendor integrations. |
 | R10 Mechanisms | Flags/reporters, ranked candidates, four change-source records, controller/authorship variants and emergency identity. [Advanced](../tests/test_advanced_scenarios.py), [saga](../tests/test_saga.py), [implementation](../starter/core/advanced.py). | J inconsistency is reported instead of inventing attribution; no organizer accuracy claim. |
-| R11 Git saga | Field-level Git branch/local PR request, queued opening, exact approval/CI/sync, verification and reverse compensation. [Saga/crash tests](../tests/test_saga.py), [integrated application](../tests/test_application.py), [Git contract](GIT_REMEDIATION.md). | Real local Git, operator-confirmed PR/CI/sync stand-ins. Execute/undo recover matching intents after process death. `undo_sync` remains **HELD** for a separately approved Git rollback. |
-| R12 Verification | Cause and symptom separate; R8 arithmetic over a fresh hold; M retry-storm/load-shedding follow-up. [M](../tests/test_scenario_m.py), [load shedding](../tests/test_load_shedding.py), [Git verification](../tests/test_application.py). | Declared simulation/live source and fresh windows required; action success alone is not recovery. |
+| R11 Git saga | Real hosted [PR #3](https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI/pull/3), exact-head successful Actions, authenticated exact-plan approval status, actual merge SHA, real Argo sync/live resource and measured recovery; CLOSED/VERIFIED. [Live evidence](REAL_INTEGRATIONS.md), [provider contracts](../tests/test_hosted_integrations.py), [publication contracts](../tests/test_hosted_provider_publication.py). | Isolated real Kubernetes workload; approval is an application status, not a native review. Merge was performed externally and reconciled. Post-sync compensation needs a separately approved Git change. |
+| R12 Verification | Cause and symptom separate; [real five-minute hold](evidence/real-provider-run.json): 301 samples, 13,258 requests, zero errors, live restored capacity20. [Recovery contracts](../tests/test_hosted_integrations.py), [M](../tests/test_scenario_m.py). | Real deliberate HTTP workload, not a production customer-recovery claim. Frozen/old samples are refused. |
 | R13 Platform health | Own OTLP spans/logs/metrics/SLO, worker dead-man, latest observations, background dependency probes and transition-only alerts. [Health](../tests/test_platform_health.py), [runtime](../tests/test_health_integration.py), [real loopback probes](../tests/test_dependency_health.py), measured [resilience](evidence/resilience.json). | Worker/Collector/Ollama kills are real; page/controller conditions are explicitly injected. Unknown fixture dependencies are not reported healthy. |
 | R14 Learning | Explicit-label precision/abstention/evidence validity, recorded-event PIR and earlier correction changes a later decision. [Learning](../tests/test_learning.py), [correction reuse](../tests/test_application.py), [contract](PLATFORM_HEALTH.md). | Organizer truth is unavailable; no labels means **unmeasured**. Free-text correction cannot authorize remediation. |
 | R15 Bounded agent | Typed tools, persisted trajectory, leases, pause/resume with retained budgets, autonomy, takeover/kill and scoped refresh. [Agent](../tests/test_agent.py), [application](../tests/test_application.py), [real-model trajectory](evidence/agent-real-model.json). | Orchestrated tools with a substantive model comparison; recorded agent ends `NEEDS_REVIEW` after seven steps, with no action executed. |
 | R16 Guardrails | External schema/evidence/tool/policy/budget checks, Q/R replay refusal, pre-dispatch controls and exact-plan checks. [Agent](../tests/test_agent.py), [reasoning](../tests/test_reasoning.py), [application](../tests/test_application.py), [validated model call](evidence/model-run.json). | Valid output cannot bypass approval. One local model call is not an accuracy benchmark. |
 | R17 Availability | Two APIs/nginx, separate worker, shared store/idempotency/outbox, readiness and replay after interruption. Measured [deployment](evidence/deployment.json), [resilience](evidence/resilience.json), [server contracts](../tests/test_server.py). | Single-host SQLite and passive nginx failure detection. Current host endpoint is `127.0.0.1:8088`; consult artifact time/endpoint. |
-| Architecture | Pure core/ports, typed pipeline, configurable strategies, contracts, journal/CQRS, outbox and saga. [Boundary test](../tests/test_architecture.py), [pipeline tests](../tests/test_pipeline_domain.py), [C4](ARCHITECTURE.md), [ADRs](adr/001-core-and-ports.md). | Snapshot replay is not a fine-grained domain-event reducer. Authenticated remote systems remain outside local scope. |
+| Architecture | Pure core/ports, typed pipeline, configurable strategies, contracts, journal/CQRS, outbox and saga. [Boundary test](../tests/test_architecture.py), [pipeline tests](../tests/test_pipeline_domain.py), [C4](ARCHITECTURE.md), [ADRs](adr/003-core-and-ports.md). | Snapshot replay is not a fine-grained domain-event reducer. Authenticated remote systems remain outside local scope. |
 | Documentation/UI | Running guide, C4, five ADRs, backend operator UI/API and evidence labels. [Guide](RUNNING.md), [architecture](ARCHITECTURE.md), [operator UI](../starter/web/operator.html), [API tests](../tests/test_server.py). | Connected same-origin frontend, cached read-only outage mode, digest-bound commands and browser lifecycle checks: [frontend evidence](evidence/frontend.json), [guide](FRONTEND.md). Demo roles remain unauthenticated. |
+
+The [judging audit](JUDGING_VERIFICATION.md) records the original and augmented scenario results, corrected Section 17 denominators, live frontend and CLI reasoning, intervention and learning workflows, and five architectural decisions.
 
 ## Verification and reproduction
 
-The final local pass ran **161 backend tests**, **six frontend tests** and the
-production frontend build successfully. A Linux deployment-image pass ran 160
+The final local pass ran **196 backend tests**, **seven frontend tests** and the
+production frontend build successfully. The real provider lifecycle is recorded in
+[final end-to-end evidence](evidence/real-provider-e2e.json). A Linux deployment-image pass ran 160
 tests before the final digest-export addition; the subsequent complete Windows
 pass and targeted lifecycle checks include it. Fixture checks, deterministic
-regeneration of 39 files and promtool validation of four rules passed.
+regeneration of 39 supplied and five opt-in scenario files and promtool validation of four rules passed.
 [Recorded verification](evidence/verification.json) retains commands and scope.
 
 From the repository root:
@@ -51,7 +54,7 @@ The [running guide](RUNNING.md) also documents deployment/resilience checks that
 - Frontend browser checks cover the local fixture replay; advanced operations retain explicit JSON payloads.
 - Complete 30-day workload coverage and organizer calibration labels are unavailable.
 - Supplied J's healthy trace/no-peak seed cannot honestly prove overflow attribution.
-- Hosted PRs, external CI and actual cluster/GitOps sync are not claimed by the local Git stand-in.
+- Hosted PR/CI and real isolated Argo sync/recovery are now measured; production cluster HA and post-sync compensation deployment remain outside this run.
 - Compensation after real sync stays held for a separately approved Git rollback.
 - Caller-supplied demo roles are not production identity management; SQLite is single-host storage.
 

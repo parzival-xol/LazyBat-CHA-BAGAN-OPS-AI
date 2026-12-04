@@ -83,7 +83,7 @@ def make_server(host,port,database,config=None):
                     rid=int(match[1]);mode=match[2]
                     app.get(rid)
                     from core.learning import post_incident_review
-                    result=(dict(count=app.store.effect_count(rid)) if mode=='effects' else post_incident_review(app.get(rid),app.store.history(rid)) if mode=='review' else app.store.history(rid) if mode=='history' else app.store.rebuild(rid) if mode=='replay'
+                    result=(dict(count=app.store.effect_count(rid)) if mode=='effects' else post_incident_review(app.get(rid),app.store.history(rid)) if mode=='review' else app.store.history(rid) if mode=='history' else app.store.replay(rid) if mode=='replay'
                             else app.store.controls(rid) if mode=='controls' else app.get(rid))
                     return self.respond(200,result)
                 self.respond(404,dict(error='Route not found'))
@@ -105,8 +105,8 @@ def make_server(host,port,database,config=None):
                     from platform_health import record_health_signals
                     return self.respond(200,record_health_signals(app.store,payload.get('observation')))
                 if self.path=='/incidents':
-                    if set(payload)!={'scenario'}:raise ValueError('Supply one scenario')
-                    return self.respond(201,app.create(payload['scenario']))
+                    if 'scenario' not in payload or set(payload)-{'scenario','alert_trace_ids'}:raise ValueError('Supply a scenario and optional alert trace IDs')
+                    return self.respond(201,app.create(payload['scenario'],payload.get('alert_trace_ids')))
                 match=re.fullmatch(r'/incidents/(\d+)/([a-z-]+)',self.path)
                 if not match:return self.respond(404,dict(error='Route not found'))
                 return self.respond(200,app.command(int(match[1]),match[2],payload,self.headers.get('Idempotency-Key','')))

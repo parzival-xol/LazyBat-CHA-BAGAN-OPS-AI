@@ -1,0 +1,42 @@
+{
+  "at": "2026-12-04T15:51:14.473015+00:00",
+  "cluster": "cha-bagan-e2e",
+  "kind_version": "v0.33.0",
+  "kind_sha256": "4b22adaa135368c5a465d56bbd8e520cbea87272a06ca00b6078e7b81515c9fc",
+  "kubernetes_version": "v1.37.0",
+  "argocd_version": "v3.6.4",
+  "endpoint": "https://localhost:18443",
+  "tls_verified": true,
+  "project": "cha-bagan",
+  "application": "cha-bagan-e2e",
+  "repo_url": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI",
+  "branch": "hackathon/integration-lab",
+  "path": "stack/kubernetes/demo",
+  "namespace": "cha-bagan-demo",
+  "sync": {
+    "status": "Synced",
+    "comparedTo": {
+      "source": {
+        "repoURL": "https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI",
+        "path": "stack/kubernetes/demo",
+        "targetRevision": "hackathon/integration-lab"
+      },
+      "destination": {
+        "server": "https://kubernetes.default.svc",
+        "namespace": "cha-bagan-demo"
+      }
+    },
+    "revision": "a2952418a1a9859d6ded339c10973338351f62b9"
+  },
+  "health": {
+    "status": "Healthy",
+    "lastTransitionTime": "2026-12-04T15:51:00Z"
+  },
+  "operation_phase": "Succeeded",
+  "conditions": [],
+  "existing_compose_stack": "left running",
+  "demo_python_image_preloaded": true,
+  "demo_config": {
+    "maxConnections": 1
+  }
+}

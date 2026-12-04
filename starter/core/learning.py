@@ -17,12 +17,16 @@ def calibration(predictions, truth=None):
             continue
         labeled += 1
         abstained = prediction.get('abstained', prediction.get('attribution') is None)
-        if abstained and 'should_abstain' in label:
+        if label.get('should_abstain'):
             abstentions += 1
-            correct_abstentions += bool(label['should_abstain'])
-        elif not abstained and 'attribution' in label:
-            attributed += 1
-            correct += prediction.get('attribution') == label['attribution']
+            correct_abstentions += bool(abstained)
+        if not abstained and ('attribution' in label or label.get('should_abstain')):
+            claimed=prediction['attribution']
+            expected=label.get('attribution',[])
+            claims=set(claimed if isinstance(claimed,list) else [claimed])
+            causes=set(expected if isinstance(expected,list) else [expected])
+            attributed += len(claims)
+            correct += len(claims & causes)
         if 'valid_evidence_paths' in label:
             for path in prediction.get('evidence_paths', []):
                 paths += 1
@@ -31,7 +35,8 @@ def calibration(predictions, truth=None):
                   attribution_precision=correct / attributed if attributed else None,
                   correct_abstention_rate=correct_abstentions / abstentions if abstentions else None,
                   evidence_path_validity=valid / paths if paths else None,
-                  attribution_count=attributed, abstention_count=abstentions, evidence_path_count=paths)
+                  attribution_count=attributed, abstention_count=abstentions, evidence_path_count=paths,
+                  correct_claims=correct, correct_abstentions=correct_abstentions, valid_paths=valid)
     return result
 
 
@@ -64,9 +69,11 @@ def post_incident_review(report, history=None):
                      details=deepcopy(e.get('details', {})))
                 for e in (history if history is not None else report.get('audit_trail', report.get('history', [])))]
     recovery = report.get('recovery', {})
-    verification = report.get('verification', {})
+    verification = report.get('git_verification') or report.get('verification', {})
     verified = bool(report.get('recovery_verified') or recovery.get('verified') or verification.get('verified')
-                    or verification.get('passed'))
+                    or verification.get('passed') or (report.get('git_saga',{}).get('status')=='VERIFIED'
+                    and all(verification.get(k) for k in ('cause_removed','symptom_resolved','hold_satisfied'))))
+    if report.get('verification_invalidated'):verified=False
     return dict(report_id=report.get('report_id'), state=report.get('state'), timeline=timeline,
                 cause=deepcopy(report.get('attribution')), mechanism=report.get('mechanism'),
                 actions=deepcopy(report.get('actions', [])), executed=bool(report.get('executed')),

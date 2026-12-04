@@ -4,6 +4,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+
+class RecentChangeProposalTest(unittest.TestCase):
+    def test_recent_human_change_can_be_proposed_but_cannot_skip_review(self):
+        from starter.core.saga import new_saga,advance_saga
+        plan=dict(patch=dict(field='data.capacity',expected='1',value='20'),safety=dict(guard='human_recency',allowed=False))
+        saga=new_saga(plan,'recent-change-proposal')
+        opened=advance_saga(saga,'open_pr',dict(revision='a'*40,pr='https://github.com/team/mesh/pull/3'))
+        self.assertEqual(opened['status'],'AWAITING_APPROVAL')
+        with self.assertRaises(ValueError):advance_saga(opened,'ci_pass',dict(revision='a'*40))
 from pathlib import Path
 
 from starter.core.saga import advance_saga, compensate_saga, new_saga, plan_git_remediation, safety_chain

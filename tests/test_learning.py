@@ -33,6 +33,13 @@ class LearningTest(unittest.TestCase):
         self.assertEqual(report['state'], 'APPROVED')
         self.assertEqual(apply_corrections(report, []), report)
 
+    def test_false_claim_on_insufficient_evidence_counts_in_both_denominators(self):
+        scored=calibration([dict(id='one',attribution=['a','b']),dict(id='two',attribution='c')],
+                           {'one':dict(attribution=['a','d']), 'two':dict(should_abstain=True)})
+        self.assertEqual(scored['attribution_precision'],1/3)
+        self.assertEqual(scored['correct_abstention_rate'],0)
+        self.assertIsNone(scored['evidence_path_validity'])
+
     def test_review_reports_missing_recovery_instead_of_inventing_it(self):
         report = dict(report_id=3, state='VERIFYING', attribution={'commit': 'a'}, executed=True)
         pir = post_incident_review(report, [dict(kind='executed', at='2026-01-01', details={})])

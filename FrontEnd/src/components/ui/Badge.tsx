@@ -12,9 +12,9 @@ import { cn } from "./cn";
 
 const variantClasses: Record<Tone, string> = {
   critical: "border-critical/40 bg-surface text-critical",
-  warn: "border-warn/40 bg-warn/10 text-warn",
-  ok: "border-ok/40 bg-ok/10 text-ok",
-  info: "border-info/40 bg-info/10 text-info",
+  warn: "border-warn/40 bg-canvas text-warn",
+  ok: "border-ok/40 bg-canvas text-ok",
+  info: "border-info/40 bg-canvas text-info",
   unknown: "border-line bg-raised text-muted",
 };
 

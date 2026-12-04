@@ -22,7 +22,7 @@ def revision(value):
 
 
 class GitHub:
-    def __init__(self,repository,*,token=None,token_env='GITHUB_TOKEN',base='main',required_checks=(),transport=None):
+    def __init__(self,repository,*,token=None,token_env='GITHUB_TOKEN',base='main',required_checks=(),transport=None,approval_mode='github_review'):
         if not isinstance(repository,str) or not re.fullmatch(r'[\w.-]+/[\w.-]+',repository) or '..' in repository:
             raise ValueError('GitHub repository must be owner/name')
         if not isinstance(base,str) or not base or base.startswith('-') or '..' in base or any(c.isspace() for c in base):
@@ -30,6 +30,8 @@ class GitHub:
         self.token=token or os.getenv(token_env)
         if not self.token:raise ValueError('GitHub credential is unavailable in the configured environment variable')
         self.repository,self.base=repository,base
+        if approval_mode not in ('github_review','application_status'):raise ValueError('Unknown provider approval mode')
+        self.approval_mode=approval_mode
         self.required_checks=tuple(required_checks)
         if not self.required_checks or not all(isinstance(x,str) and x.strip() for x in self.required_checks):
             raise ValueError('Explicit required GitHub Actions check names are required')
@@ -68,8 +70,20 @@ class GitHub:
             raise ValueError('PR head, repository or base differs from the reviewed plan')
         return value
 
-    def approval(self,number,head):
+    def approval(self,number,head,plan_digest=None):
         pull=self.pull(number,head)
+        if self.approval_mode=='application_status':
+            if not isinstance(plan_digest,str) or not re.fullmatch('[0-9a-f]{64}',plan_digest):raise ValueError('Exact plan digest required for application approval')
+            statuses=self.api('/commits/'+head+'/statuses',params={'per_page':100})
+            if not isinstance(statuses,list):raise ValueError('Approval status history is unavailable')
+            if len(statuses)>=100:raise ValueError('Approval status pagination requires review')
+            latest=next((s for s in statuses if s.get('context')=='cha-bagan/human-approval'),None)
+            if not latest or latest.get('state')!='success' or latest.get('description')!='Approved plan '+plan_digest or latest.get('creator',{}).get('type')!='User':
+                raise ValueError('A current authenticated application approval of this exact plan is required')
+            actor=latest['creator']['login'];permission=self.api('/collaborators/'+quote(actor,safe='')+'/permission').get('permission')
+            if permission not in ('write','maintain','admin'):raise ValueError('Approval account lacks repository write authority')
+            return dict(actor=actor,revision=head,plan_digest=plan_digest,status_id=latest['id'],repository_permission=permission,
+                source='github-application-approval',url=latest.get('target_url'))
         reviews=self.api(f'/pulls/{number}/reviews',params={'per_page':100})
         if len(reviews)>=100:raise ValueError('Review pagination requires manual review')
         latest={}
@@ -78,8 +92,22 @@ class GitHub:
         # Ignore reviews of earlier commits and bot approvals.
         approved=[r for r in latest.values() if r['state']=='APPROVED' and r.get('commit_id')==head and r['user'].get('type')=='User'
                   and r['user']['login']!=pull.get('user',{}).get('login')]
-        if not approved:raise ValueError('A current human GitHub review must approve this exact commit')
-        return dict(actor=approved[0]['user']['login'],revision=head,review_id=approved[0]['id'],source='github-review')
+        for review in approved:
+            permission=self.api('/collaborators/'+quote(review['user']['login'],safe='')+'/permission').get('permission')
+            if permission in ('write','maintain','admin'):
+                return dict(actor=review['user']['login'],revision=head,review_id=review['id'],repository_permission=permission,source='github-review')
+        raise ValueError('A repository writer must approve this exact commit through a current human GitHub review')
+
+    def record_application_approval(self,number,head,plan_digest):
+        if self.approval_mode!='application_status' or not isinstance(plan_digest,str) or not re.fullmatch('[0-9a-f]{64}',plan_digest):
+            raise ValueError('Configure exact-plan authenticated application approval')
+        pull=self.pull(number,head)
+        try:return self.approval(number,head,plan_digest)
+        except ValueError:pass
+        # The credential holder records an explicit operator decision; observers cannot create one.
+        receipt=self.api('/statuses/'+head,dict(state='success',context='cha-bagan/human-approval',
+            description='Approved plan '+plan_digest,target_url=pull['html_url']))
+        return dict(status_id=receipt['id'],revision=head,plan_digest=plan_digest,source='github-application-approval')
 
     def ci(self,number,head):
         self.pull(number,head)
@@ -144,10 +172,10 @@ class GitHub:
         else:pull=self.api('/pulls',dict(title='Restore '+command['field'],head=branch,base=self.base,body='Field-level restoration.\n\nRemediation-Command: '+digest))
         return dict(status='pr_open',revision=head,pr=pull['html_url'],pr_number=pull['number'],branch=branch,publication='github',digest=digest)
 
-    def merge(self,number,head):
+    def merge(self,number,head,plan_digest=None):
         pull=self.pull(number,head)
+        self.approval(number,head,plan_digest);self.ci(number,head)
         if pull.get('merged'):return dict(revision=head,deployed_revision=revision(pull['merge_commit_sha']),pr=pull['html_url'])
-        self.approval(number,head);self.ci(number,head)
         result=self.api(f'/pulls/{number}/merge',dict(sha=head,merge_method='merge'),method='PUT')
         if result.get('merged') is not True:raise ValueError('GitHub refused the approved-head merge')
         return dict(revision=head,deployed_revision=revision(result['sha']),pr=pull['html_url'])
@@ -198,7 +226,10 @@ class ArgoCD:
         return value
 
     def sync(self,commit):
-        revision(commit);self.application_state()
+        revision(commit);app=self.application_state()
+        automated=app.get('spec',{}).get('syncPolicy',{}).get('automated')
+        if automated is not None and automated.get('enabled',True) is not False:
+            return dict(requested_revision=commit,mode='auto-sync-observe',source='argocd-auto-sync')
         result=self.api('/sync',dict(revision=commit,prune=False,dryRun=False))
         return dict(requested_revision=commit,operation=result.get('operation'),source='argocd-api')
 

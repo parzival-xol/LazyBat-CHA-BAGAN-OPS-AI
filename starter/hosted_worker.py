@@ -28,6 +28,8 @@ def recovery(report,config,controller):
     samples=body.get('samples',[])
     if not isinstance(samples,list) or len(samples)<301:raise ValueError('Five-minute live recovery hold is not yet available')
     samples=samples[-301:]
+    if type(samples[-1].get('at')) not in (int,float) or time.time()-samples[-1]['at']>5:
+        raise ValueError('Live recovery sampler is stale; a current final observation is required')
     for sample in samples:
         if (not isinstance(sample,dict) or any(type(sample.get(k)) is not int or sample[k]<0 for k in ('total','errors'))
                 or sample['errors']>sample['total'] or type(sample.get('at')) not in (int,float)
@@ -48,7 +50,7 @@ def recovery(report,config,controller):
 def providers(config,guard):
     settings=config['remediation']
     github=GitHub(settings['repository'],base=settings.get('base','main'),
-        required_checks=settings['required_checks'],token_env=settings.get('token_env','GITHUB_TOKEN'))
+        required_checks=settings['required_checks'],token_env=settings.get('token_env','GITHUB_TOKEN'),approval_mode=settings.get('approval_mode','github_review'))
     github.guard=guard
     gitops=config.get('gitops')
     controller=ArgoCD(**gitops) if gitops else None
@@ -76,9 +78,30 @@ def work_once(app):
             controls=store.controls(rid,db)
             if config.get('autonomy',{}).get('kill_switch') or controls.get('kill_switch') or controls.get('takeover') or controls.get('level')=='L0':
                 raise ValueError('Operator control holds hosted provider writes')
-            if digest(store.get(rid,db))!=baseline:raise ValueError('Incident changed during hosted provider operation; reconcile before retry')
+            current=store.get(rid,db)
+            if app.expire_approval(db,current):
+                db.commit()
+                raise ValueError(current['reason'])
+            if digest(current)!=baseline:raise ValueError('Incident changed during hosted provider operation; reconcile before retry')
+    reserved=[]
+    def reserve(phases):
+        with store.transaction() as db:
+            missing=[]
+            for phase in phases:
+                key='hosted:'+saga['key']+':'+phase
+                prior=db.execute('SELECT plan_digest FROM provider_actions WHERE key=?',(key,)).fetchone()
+                if prior and prior[0]!=saga['plan_digest']:raise ValueError('Provider action reservation belongs to another plan')
+                if not prior:missing.append((key,phase))
+                reserved.append(key)
+            if store.action_count(db)+len(missing)>config['budgets']['max_actions_per_hour']:
+                raise ValueError('Platform hourly action budget exhausted before provider dispatch')
+            for key,phase in missing:
+                db.execute('INSERT INTO provider_actions VALUES(?,?,?,?,?,?)',(key,rid,phase,saga['plan_digest'],'reserved',store.now()))
     try:
-        guard();github,controller=providers(config,guard)
+        guard()
+        if kind=='git_open':reserve(['open_pr'])
+        elif kind=='hosted_refresh' and saga['status']=='AWAITING_SYNC' and not saga.get('deployed_revision'):reserve(['merge','sync'])
+        github,controller=providers(config,guard)
         if kind=='git_open':
             if saga['plan_digest']!=payload['saga_digest']:raise ValueError('Git plan changed after dispatch')
             effect=github.execute(dict(saga['plan']['patch'],key=saga['key'],dry_run=False))
@@ -94,8 +117,8 @@ def work_once(app):
             if payload.get('expected_git_plan_digest')!=saga['plan_digest']:raise ValueError('Reload the exact Git plan before requesting provider work')
             number=saga['provider']['pr_number'];head=saga['revision']
             if saga['status']=='AWAITING_APPROVAL':
-                review=github.approval(number,head)
-                saga=advance_saga(saga,'approve',dict(review,plan_digest=saga['plan_digest'],role='github-reviewer',at=store.now(),rationale=payload['reason']))
+                review=github.approval(number,head,saga['plan_digest'])
+                saga=advance_saga(saga,'approve',dict(review,plan_digest=saga['plan_digest'],role='github-'+review.get('repository_permission','reviewer'),at=store.now(),rationale=payload['reason']))
             elif saga['status']=='AWAITING_CI':
                 saga=advance_saga(saga,'ci_pass',github.ci(number,head))
             elif saga['status']=='AWAITING_SYNC':
@@ -103,12 +126,16 @@ def work_once(app):
                 if not saga.get('deployed_revision'):
                     # Check application identity before changing desired state.
                     controller.application_state()
-                    merged=github.merge(number,head)
+                    merged=github.merge(number,head,saga['plan_digest'])
                     saga['deployed_revision']=merged['deployed_revision']
                     saga['sync_request']=controller.sync(saga['deployed_revision'])
                 else:
                     observed=controller.observe(saga['deployed_revision'])
-                    saga=advance_saga(saga,'sync_confirmed',dict(observed,revision=head,deployed_revision=saga['deployed_revision'],at=store.now()))
+                    finished=datetime.fromisoformat(observed['finished_at'].replace('Z','+00:00'))
+                    if finished.tzinfo is None or finished.timestamp()>time.time()+5:raise ValueError('Controller reconciliation timestamp is invalid')
+                    approval=next(e for e in reversed(saga['events']) if e['event']=='approve')
+                    hold_start=max(finished,datetime.fromisoformat(approval['payload']['at']))
+                    saga=advance_saga(saga,'sync_confirmed',dict(observed,revision=head,deployed_revision=saga['deployed_revision'],at=hold_start.isoformat(),observed_at=store.now()))
             elif saga['status']=='VERIFYING':
                 if controller is None:raise ValueError('Live controller is required for recovery verification')
                 controller.observe(saga['deployed_revision'])
@@ -122,6 +149,12 @@ def work_once(app):
                 raise LeaseLost('Hosted worker lease lost before recording provider result')
             if digest(store.get(rid,db))!=baseline:raise ValueError('Incident changed before recording hosted result')
             report['git_saga']=saga
+            if saga['status'] in ('AWAITING_CI','AWAITING_SYNC'):
+                report.update(state='APPROVED',approval_required=False)
+            elif saga['status']=='VERIFYING':
+                report.update(state='AWAITING_VERIFICATION',executed=True,approval_required=False)
+            report['provider_observation']=dict(status='observed',source='provider-api',at=store.now())
+            for key in reserved:db.execute("UPDATE provider_actions SET status='accepted' WHERE key=?",(key,))
             store.save(db,report,kind+'_provider_observed',dict(source='provider-api',actor=payload['actor'],role=payload['role'],reason=payload['reason']))
             db.execute("UPDATE outbox SET status='delivered',lease_owner=NULL,lease_until=NULL WHERE id=?",(oid,))
         return True

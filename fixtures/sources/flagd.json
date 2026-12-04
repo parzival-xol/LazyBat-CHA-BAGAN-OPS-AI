@@ -1,0 +1,9 @@
+{
+  "flags": {
+    "ledger.strict-idempotency": {
+      "state": "ENABLED",
+      "variants": {"off": false, "on": true},
+      "defaultVariant": "on"
+    }
+  }
+}

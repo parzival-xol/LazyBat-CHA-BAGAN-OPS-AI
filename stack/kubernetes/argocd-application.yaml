@@ -7,8 +7,11 @@ spec:
   sourceRepos:
     - https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI
   destinations:
-    - namespace: cha-bagan
+    - namespace: cha-bagan-demo
       server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -23,7 +26,7 @@ spec:
     path: stack/kubernetes/demo
   destination:
     server: https://kubernetes.default.svc
-    namespace: cha-bagan
+    namespace: cha-bagan-demo
   syncPolicy:
     automated:
       prune: true
