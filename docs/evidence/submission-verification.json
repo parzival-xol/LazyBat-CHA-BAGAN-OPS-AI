@@ -1,0 +1,66 @@
+{
+  "at": "2026-12-04T18:37:49.989812+00:00",
+  "candidate_commit": "42a1f9b59ceb1f621dfe9ff0b969869daa692b06",
+  "candidate_tree": "d817cd79dd8f557bb4f53ad9e34b183a628a29db",
+  "branch": "submission/verified-build-2026-12-05",
+  "checkout": "Independent local clone with --no-hardlinks, initially empty git status",
+  "backend": {
+    "command": "python -m unittest discover -s tests -q",
+    "tests": 196,
+    "seconds": 281.764,
+    "result": "PASS",
+    "platform": "Windows Python 3.14"
+  },
+  "frontend": {
+    "commands": [
+      "npm ci",
+      "npm test",
+      "npm run build"
+    ],
+    "tests": 7,
+    "result": "PASS",
+    "audit_vulnerabilities": 0
+  },
+  "fixtures": {
+    "commands": [
+      "python tools/check_fixtures.py",
+      "python tests/check_cases.py",
+      "Regenerate supplied and --verified-advanced inputs, compare normalized JSON SHA256"
+    ],
+    "files": 44,
+    "result": "PASS"
+  },
+  "runtime": {
+    "url": "http://127.0.0.1:15173",
+    "ready": "ready",
+    "fresh_database": true,
+    "scenario": "F",
+    "workflow": [
+      "AWAITING_APPROVAL",
+      "APPROVED",
+      "AWAITING_VERIFICATION",
+      "READY_TO_CLOSE",
+      "CLOSED"
+    ],
+    "effect_count": 1,
+    "recovery": "Explicitly supplied report-local simulation, 3000 requests and zero errors over five minutes",
+    "primary_button": "#5DB887",
+    "widths": [
+      320,
+      390,
+      430,
+      1366
+    ],
+    "svg_loaded": true
+  },
+  "containers": {
+    "api_instances": 2,
+    "worker": "separate",
+    "load_balancer": "nginx",
+    "store": "fresh shared SQLite volume",
+    "health": "Both API containers healthy"
+  },
+  "scope": "Fresh local startup and simulated F remediation; historical real GitHub/Argo/Ollama runs remain separately labelled.",
+  "publication": "Final evidence commit adds documentation only to the candidate. GitHub Actions checks the published final head.",
+  "index_preserved": true
+}

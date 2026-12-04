@@ -35,6 +35,8 @@ approval holds. An optional Ollama adapter validates structured output, allowed
 actions and evidence references. Invalid or unavailable responses are recorded
 for review with a rules fallback.
 
+The submission was verified from an independent clean checkout. See the [clean-checkout verification](docs/evidence/submission-verification.json) and [judging audit](docs/JUDGING_VERIFICATION.md) for the tested workflow and remaining evidence limits.
+
 ## Quick start
 
 Use Python 3.12 or newer (the pinned container/CI runtime). From the repository root:

@@ -59,3 +59,7 @@ The [running guide](RUNNING.md) also documents deployment/resilience checks that
 - Caller-supplied demo roles are not production identity management; SQLite is single-host storage.
 
 Missing telemetry must not become zero errors, a successful action must not become verified recovery, and stale approval/plan/evidence must not authorize a queued write.
+
+## Frozen submission verification
+
+A fresh independent clone passed 196 backend tests, seven frontend tests, a lockfile install and production build. Forty-four generated fixture files reproduced. Two fresh APIs, nginx and a separate worker started with an empty SQLite volume. Browser and API checks approved F, executed one simulated effect, verified an explicitly supplied recovery sample, and closed the incident. Mobile widths 320, 390 and 430 px and desktop 1366 px retained the SVG background, rounded fields and original primary green buttons. [Clean-checkout evidence](evidence/submission-verification.json)
