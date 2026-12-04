@@ -4,6 +4,34 @@ Reference: https://sentry.io for structure (dark developer tool, issue list then
 Theme: a Sylhet tea garden. Deep forest greens, soft leaf tones, and one friendly tree-robot mascot that replaces Sentry's robot illustration.
 Goal: calm, easy on the eyes during a long incident, and cheap to build.
 
+## Earlier project choices carried forward
+
+The Toge AI admin work (`C:/WorkSpace/togi/botx-admin`, including the admin theme
+plan and tiger-agent design master) supplies the operational patterns: one shared
+shell and token system, compact navigation, reusable panels, semantic status
+badges, separate accent fills and readable text, and short transitions that
+respect reduced motion. Its commerce-specific screens and tiger palette are not
+part of this incident tool. Its marketing performance claims are not evidence
+for this product.
+
+The Stayvia hotel work (`C:/WorkSpace/iobytes-HotelDemo-1/stayvia`, README and
+`css/theme.css`) supplies the calm forest-green/natural-tone direction, generous
+spacing, responsive controls and an unmistakable primary action. Apply that
+clarity to review and approval. Hotel photography, booking heroes and editorial
+display typography do not belong in dense telemetry or command forms. Retain
+the current UI font and monospace evidence. The hotel's demo font is not copied.
+
+These are design sources and decisions, not a claim that every pattern has
+already been implemented or accessibility-certified in the connected dashboard.
+
+### Entry page
+
+The application should open directly to **Incidents**. Operators arrive to
+investigate and act; a marketing landing page adds a step. Keep setup, system
+health and architecture explanations in their appropriate views and repository
+documentation. A separate public showcase can be added only if there is a real
+audience for it; it is not part of this operational flow.
+
 > All hex values are chosen by eye for this theme. Check contrast on your own screen and adjust if something looks too bright or too dim.
 
 ---

@@ -1,5 +1,4 @@
 import { ChevronDown, Power } from "lucide-react";
-import type { Scenario, ScenarioId } from "../mocks";
 import { Badge, Button } from "./ui";
 
 export type Role = "SRE" | "Owner";
@@ -13,15 +12,19 @@ export function TopBar({
   kill,
   onKill,
   readOnly = false,
+  level = 'Unknown',
+  controlDisabledReason,
 }: {
-  scenarios: Scenario[];
-  scenarioId: ScenarioId | null;
-  onScenario: (id: ScenarioId) => void;
+  scenarios: {id: string; name: string}[];
+  scenarioId: string | null;
+  onScenario: (id: string) => void;
   role: Role;
   onRole: (role: Role) => void;
   kill: boolean;
   onKill: () => void;
   readOnly?: boolean;
+  level?: string;
+  controlDisabledReason?: string;
 }) {
   const selectClass =
     "h-8 appearance-none rounded-control border border-line bg-raised pl-2 pr-7 text-xs text-ink hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50";
@@ -34,12 +37,13 @@ export function TopBar({
         </div>
 
         <label className="flex items-center gap-2 text-xs text-muted">
-          Scenario
+          Incident
           <span className="relative">
             <select
+              aria-label="Incident"
               className={selectClass}
               value={scenarioId ?? ""}
-              onChange={(event) => onScenario(event.target.value as ScenarioId)}
+              onChange={(event) => onScenario(event.target.value)}
               disabled={scenarios.length === 0}
             >
               {scenarioId === null && (
@@ -65,6 +69,7 @@ export function TopBar({
           Role
           <span className="relative">
             <select
+              aria-label="Role"
               className={selectClass}
               value={role}
               onChange={(event) => onRole(event.target.value as Role)}
@@ -81,7 +86,7 @@ export function TopBar({
         </label>
 
         <Badge variant="unknown">
-          Autonomy L2
+          Autonomy {level}
         </Badge>
 
         <div className="ml-auto flex items-center gap-2">
@@ -96,11 +101,11 @@ export function TopBar({
             aria-pressed={kill}
             disabled={readOnly || scenarios.length === 0}
             title={
-              readOnly
+              controlDisabledReason ?? (readOnly
                 ? "The API is unreachable; this session is read-only"
                 : scenarios.length === 0
                   ? "Waiting for scenario data"
-                  : undefined
+                  : undefined)
             }
           >
             <Power size={14} aria-hidden="true" />

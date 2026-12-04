@@ -23,7 +23,7 @@ autonomy:                   # L0 observe · L1 suggest · L2 act with approval �
 tools:                      # allowlist; anything else is refused
   read: [query_metrics, query_logs, get_trace, list_changes, get_revision]
   propose: [propose_attribution, propose_plan, ask_operator]
-  write: [open_revert_pr, apply_simulated_action]   # each needs dry_run and an idempotency key
+  write: [open_revert_pr, apply_simulated_action, refresh]   # each needs dry_run and an idempotency key
 
 budgets:                    # per incident unless stated
   max_agent_steps: 12

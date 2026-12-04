@@ -5,6 +5,13 @@ receivers:
       grpc: { endpoint: 0.0.0.0:4317 }
       http: { endpoint: 0.0.0.0:4318 }
 
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: collector-internal
+          scrape_interval: 15s
+          static_configs: [{ targets: ["127.0.0.1:8888"] }]
+
 processors:
   memory_limiter: { check_interval: 1s, limit_mib: 512 }
   batch: {}
@@ -32,6 +39,7 @@ exporters:
     endpoint: http://loki:3100/otlp
   prometheus:
     endpoint: 0.0.0.0:8889
+    enable_open_metrics: true
   debug: { verbosity: basic }
 
 service:
@@ -45,6 +53,6 @@ service:
       processors: [memory_limiter, resource, batch]
       exporters: [otlphttp/loki]
     metrics:
-      receivers: [otlp]
+      receivers: [otlp, prometheus]
       processors: [memory_limiter, resource, batch]
       exporters: [prometheus]

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident commander</title><link rel="stylesheet" href="/operator.css"><script src="/operator.js" defer></script></head>
+<body><header><h1>Incident commander</h1><p>Observe, review evidence, approve a safe plan and verify recovery.</p><p id="health" role="status"></p></header>
+<main><section aria-labelledby="investigate"><h2 id="investigate">Investigate</h2>
+<label>Scenario <select id="scenario"></select></label><button id="create">Investigate</button>
+<label>Saved incident <select id="incidents"></select></label><button id="reload">Reload</button></section>
+<section aria-labelledby="operator"><h2 id="operator">Operator decisions</h2>
+<label>Person <input id="actor" value="demo-operator" required></label>
+<label>Demo role <select id="role"><option value="operator">On-call operator</option><option value="team-lead">Team lead</option><option value="service-owner">Service owner</option><option value="viewer">Viewer</option></select></label>
+<label>Rationale <input id="reason" required placeholder="Explain the decision"></label>
+<div id="decisions"><button data-action="confirm-attribution">Confirm attribution</button><button data-action="approve">Approve plan</button><button data-action="reject">Reject plan</button><button data-action="execute">Queue approved action</button><button data-action="run-agent">Run agent</button><button data-action="close">Close verified incident</button></div>
+<label>Autonomy <select id="level"><option>L0</option><option selected>L1</option><option>L2</option><option>L3</option></select></label><button id="autonomy">Set level</button>
+<button id="kill" class="danger">Stop all agents</button><button id="resume">Clear kill switch</button><button id="takeover">Take over incident</button>
+<details><summary>Edit restoration plan</summary><label>Restoration fields (JSON)<textarea id="plan" rows="5"></textarea></label><button id="edit-plan">Save edited plan</button></details>
+<details><summary>Correct attribution</summary><label>Correction<textarea id="correction" rows="3"></textarea></label><button id="correct">Record correction</button></details>
+<details><summary>Verify recovery</summary><label>Fresh observation (JSON)<textarea id="observation" rows="6"></textarea></label><button id="verify">Verify observation</button><button id="verify-history">Verify M fixture history</button></details>
+<details><summary>Git remediation checkpoints</summary><p>Local PR artifacts and operator-confirmed CI and sync checkpoints.</p><label>Restoration field<input id="git-field" value="trafficPolicy.connectionPool.tcp.maxConnections"></label><button id="git-plan">Propose field restoration</button><button id="git-open">Queue local PR</button><label>Checkpoint (JSON)<textarea id="git-event" rows="4">{"event":"approve","plan_digest":"copy the reviewed Git plan digest"}</textarea></label><button id="git-checkpoint">Record checkpoint</button></details>
+<label>SLO objective <input id="objective" type="number" min="0.01" max="0.99999" step="0.001" value="0.999"></label><button id="recompute">Recompute from stored data</button>
+</section><p id="message" role="status" aria-live="polite"></p>
+<section><h2>Incident and evidence</h2><pre id="report"></pre><button id="review">Generate post-incident review</button><pre id="review-output"></pre></section><section><h2>Event history and trajectory</h2><pre id="history"></pre></section></main>
+</body></html>

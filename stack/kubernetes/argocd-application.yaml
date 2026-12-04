@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cha-bagan
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI
+  destinations:
+    - namespace: cha-bagan
+      server: https://kubernetes.default.svc
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cha-bagan-e2e
+  namespace: argocd
+spec:
+  project: cha-bagan
+  source:
+    repoURL: https://github.com/parzival-xol/LazyBat-CHA-BAGAN-OPS-AI
+    targetRevision: hackathon/integration-lab
+    path: stack/kubernetes/demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cha-bagan
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

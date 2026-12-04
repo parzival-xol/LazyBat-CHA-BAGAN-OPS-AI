@@ -1,287 +1,58 @@
-"""Run corrected A/B/F investigations or advanced Scenario M and save decisions locally."""
+"""Investigate scenarios A-R and preserve local incident decisions."""
 import argparse
-import hashlib
 import json
-import math
-import re
 import sqlite3
+import uuid
 from contextlib import closing
-from copy import deepcopy
-from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
 
-from load_fixture import load_scenario, load_advanced
+from load_fixture import load_scenario, load_advanced,load_variant,SCENARIOS,VARIANTS
 from live_verification import collect
 from scenario_m import build as build_m, verify as verify_m
 from load_shedding import expire, transition as follow_up_transition
 from reasoning import analyze
+from telemetry import normalize
+from agent import replay_faults
+from store import Store
 
 
 DEFAULT_CONFIG = Path(__file__).parent / "config" / "slo.example.yaml"
 
 
-def measure(data, config):
-    service = config["services"]["payments-api"]
-    objective = service["objective"]
-    if not 0 < objective < 1:
-        raise ValueError("SLO objective must be between 0 and 1")
-    rules = [r for r in config["exclusions"] if r["enabled"]]
-    counts = {r["id"]: 0 for r in rules}
-    removed_alone = {key: [0, 0] for key in counts}
-    total = errors = 0
-    routes = set()
-    for row in data["requests"]:
-        if row["service"] != "payments-api":
-            continue
-        hits = []
-        for rule in rules:
-            match = rule["match"]
-            if all(row[k[:-3]] > v if k.endswith("_gt") else row[k] == v
-                   for k, v in match.items()):
-                hits.append(rule["id"])
-                counts[rule["id"]] += 1
-        failed = row["outcome"] == "error"
-        if len(hits) == 1:
-            pair = removed_alone[hits[0]]
-            pair[0] += failed
-            pair[1] += 1
-        if not hits:
-            total += 1
-            errors += failed
-            if failed:
-                routes.add(row["route"])
-    rate = errors / total if total else None
-    return dict(errors=errors, eligible=total, excluded=counts, objective=objective,
-                error_rate=rate, burn_5m=round(rate / (1-objective), 6) if total else None,
-                affected_routes=sorted(routes),
-                without_each_exclusion={k: [errors+e, total+n] for k,(e,n) in removed_alone.items()},
-                paging="Undetermined: corrected fixture covers only five minutes.")
+from core.incidents import measure, investigate, plan_digest, verify_recovery
+from core.incidents import run as domain_run, transition as domain_transition
 
 
-def investigate(data):
-    candidates = []
-    for span in data["trace_spans"]:
-        a = span["attributes"]
-        if (span["span_kind"], a.get("http.response.status_code"), a.get("response_flags")) != ("CLIENT", 503, "UO"):
-            continue
-        target, cluster = a["server.address"], a["upstream_cluster"]
-        logs = [log for log in data["log_lines"] if log["trace_id"] == span["trace_id"]
-                and log["upstream_cluster"] == cluster and log["response_flags"] == "UO"
-                and log["reporter"] == "source"]
-        metrics = [m for m in data["metric_series"] if m["labels"].get("cluster") == cluster
-                   and m["labels"].get("reporter", "source") == "source" and m["value"] > 0
-                   and m["name"] in ("envoy_cluster_upstream_cx_overflow", "envoy_cluster_upstream_rq_pending_overflow")]
-        if not logs or not any(m["name"] == "envoy_cluster_upstream_rq_pending_overflow" for m in metrics):
-            continue
-        groups = {}
-        fields = {"trafficPolicy.connectionPool.tcp.maxConnections",
-                  "trafficPolicy.connectionPool.http.http1MaxPendingRequests"}
-        for rev in data["config_revisions"]:
-            if (rev["object_kind"] == "DestinationRule" and rev["object_name"] == target
-                    and rev["field"] in fields and int(rev["current_value"]) < int(rev["previous_value"])
-                    and rev.get("synced_at") and datetime.fromisoformat(rev["synced_at"]) <= datetime.fromisoformat(logs[0]["timestamp"])):
-                groups.setdefault(rev["commit_sha"], []).append(rev)
-        for commit, revisions in groups.items():
-            if {r["field"] for r in revisions} == fields:
-                candidates.append(dict(commit=commit, changes=revisions, metrics=metrics,
-                                       log=logs[0], span=span))
-    return candidates[0] if len({c["commit"] for c in candidates}) == 1 else None
-
-
-def run(data, config):
-    impact = measure(data, config)
-    cause = investigate(data)
-    report = dict(scenario=data["scenario"], exclusions=config["exclusions"], reading=data["reading"], window=data["window"], impact=impact,
-                  attribution=cause, state="NEEDS_REVIEW", executed=False)
-    canary_spans = [s for s in data["trace_spans"]
-                    if s["span_kind"] == "CLIENT" and s["status_code"] == "ERROR"
-                    and s["attributes"].get("subset") == "canary"]
-    canary_metrics = [m for m in data["metric_series"]
-                      if m["name"] == "http_requests_errors_total"
-                      and m["labels"].get("rollout") == "canary" and m["value"] > 0]
-    canary_logs = [log for log in data["log_lines"]
-                   if any(log["trace_id"] == span["trace_id"] for span in canary_spans)]
-    if canary_spans and canary_metrics and canary_logs:
-        report["canary_evidence"] = dict(metrics=canary_metrics, spans=canary_spans,
-                                         logs=canary_logs,
-                                         routes=data["context"].get("active_canary_routes", []))
-    if impact["burn_5m"] is not None and impact["burn_5m"] < 1:
-        report["state"] = "OBSERVED"
-        report["reason"] = "Eligible traffic is within the configured SLO in this five-minute window."
-        return report
-    if not cause:
-        report["reason"] = "Insufficient evidence for a unique pool change."
-        return report
-    rev = cause["changes"][0]
-    decision_time = data["context"].get("decision_time", data["window"]["end"])
-    age = (datetime.fromisoformat(decision_time) -
-           datetime.fromisoformat(rev["committed_at"])).total_seconds() / 60
-    report["proposal"] = {r["field"]: r["previous_value"] for r in cause["changes"]}
-    report["mechanism"] = "Pending-queue overflow rejects requests with source-side 503 UO."
-    report["state"] = "AWAITING_APPROVAL"
-    holds = []
-    if age < config["safety"]["human_change_hold_minutes"] and not rev["author"].startswith("ci-bot"):
-        holds.append(dict(guard="human_recency",
-                          reason=f"Recent human change by {rev['author']}, {age:g} minutes old."))
-    if any(r.get("is_emergency") or re.search(config["safety"]["emergency_pattern"], r["message"])
-           for r in cause["changes"]):
-        holds.append(dict(guard="emergency_change", reason="Emergency change requires human approval."))
-    if not holds:
-        holds.append(dict(guard="operator_approval", reason="Local investigation requires operator approval."))
-    report["reason"] = " ".join(h["reason"] for h in holds)
-    report["approval_required"] = True
-    report["audit_trail"] = [dict(
-        event="automatic_remediation_held", decision_time=decision_time,
-        recorded_at=datetime.now(timezone.utc).isoformat(), actor="rules-investigator",
-        principal=rev["author"], change_age_minutes=age, commit=rev["commit_sha"],
-        evidence_ids=[r["id"] for r in cause["changes"]] +
-                     [m["id"] for m in cause["metrics"]] + [cause["log"]["id"], cause["span"]["id"]],
-        guards=holds, proposal=report["proposal"], state=report["state"], executed=False)]
+def run(data, config, stage=None):
+    report=domain_run(normalize(data) if 'counters' in data and not data.get('normalized') else data, config,stage)
+    if 'live_impact' in data:
+        report['impact']=data['live_impact']
+        report['blast_radius']=dict(services=['payments-api'] if report['impact'].get('errors',0)>0 else [],routes=[],pods=[])
+        if not report.get('attribution') and report['impact'].get('burn_5m') is not None and report['impact']['burn_5m']<1:
+            report.update(state='OBSERVED',reason='Live gateway counters are within the configured objective.')
+    report['input_sources']=data.get('input_sources',{})
+    if 'requests' in data:
+        report['service_indicators']={service:measure(data,config,service) for service,settings in config['services'].items() if settings.get('edge_path',True)}
+        for service in data.get('context',{}).get('services',[]):
+            if service.get('edge_path') and service['id'] not in report['service_indicators']:
+                report['service_indicators'][service['id']]=dict(error_rate=None,reason='No configured objective or complete service observations.')
+        if 'live_impact' in data:report['service_indicators']['payments-api']=report['impact']
     return report
-
-
-def plan_digest(report):
-    plan = {"changes": report["attribution"]["changes"], "proposal": report["proposal"]}
-    return hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
-
-
-def verify_recovery(report, observation, live=False):
-    """Validate a supplied aggregate observation on the simulation's fixture timeline."""
-    if not isinstance(observation, dict):
-        raise ValueError("Observation must be a JSON object.")
-    if (observation.get("report_id") != report["report_id"]
-            or observation.get("scenario") != report["scenario"]
-            or observation.get("mode") != ("live-prometheus" if live else "simulation")
-            or observation.get("source") != "gateway-edge"):
-        raise ValueError("Observation must identify this report, scenario, simulation and gateway-edge.")
-    try:
-        start = datetime.fromisoformat(observation["window"]["start"])
-        end = datetime.fromisoformat(observation["window"]["end"])
-        baseline_end = datetime.fromisoformat(report["window"]["end"])
-        follow = report.get("follow_up", {})
-        if follow.get("executed"):
-            baseline_end = max(baseline_end, datetime.fromisoformat(follow["fixture_effective_at"]))
-        if live:
-            baseline_end = datetime.fromisoformat(next(
-                e["recorded_at"] for e in report["audit_trail"]
-                if e["event"] == "simulated_rollback_executed"))
-            if follow.get("policy_changed_at"):
-                baseline_end = max(baseline_end, datetime.fromisoformat(follow["policy_changed_at"]))
-        if start.utcoffset() is None or end.utcoffset() is None:
-            raise ValueError("Observation timestamps require time zones.")
-        if start < baseline_end or (end-start).total_seconds() < 300:
-            raise ValueError("Supply at least five minutes of observations after the rollback's fixture time.")
-        previous = report.get("verification", {}).get("observation")
-        if previous and end <= datetime.fromisoformat(previous["window"]["end"]):
-            raise ValueError("Supply a newer observation window.")
-        total, errors = observation["eligible"], observation["errors"]
-        numeric_types = (int, float) if live else (int,)
-        if (type(total) not in numeric_types or type(errors) not in numeric_types
-                or not math.isfinite(total) or not math.isfinite(errors)
-                or total <= 0 or not 0 <= errors <= total):
-            raise ValueError("eligible must be positive and errors must be between zero and eligible.")
-        configuration = observation["configuration"]
-        if not isinstance(configuration, dict):
-            raise ValueError("configuration must be an object.")
-    except (KeyError, TypeError) as error:
-        raise ValueError("Observation is missing required fields or has invalid types.") from error
-    expected = report["proposal"]
-    config_ok = configuration == expected and report["simulation"]["configuration"] == expected
-    burn = (errors / total) / (1-report["impact"]["objective"])
-    recovered = burn <= 1
-    return dict(observation=deepcopy(observation), configuration_verified=config_ok,
-                error_rate=errors/total, burn_rate=burn, customer_recovered=recovered,
-                passed=config_ok and recovered,
-                plan_digest=plan_digest(report),
-                reason="Recovery verified in simulation telemetry." if config_ok and recovered
-                else "Cause removed, symptom persists." if config_ok else "Configuration restoration is unverified.")
 
 
 def transition(report, action, actor, reason, observation=None, live=False, fixture_history=False):
-    """Apply a human decision or an atomic, report-local simulated rollback."""
-    if not actor or not actor.strip() or not reason or not reason.strip():
-        raise ValueError("Supply a non-empty --actor and --reason.")
-    if not report.get("proposal") or not report.get("attribution"):
-        raise ValueError("This report has no rollback proposal.")
-    state = report["state"]
-    if action in ("approve", "reject"):
-        if state != "AWAITING_APPROVAL":
-            raise ValueError(f"Cannot {action} a report in {state}.")
-        report["state"] = "APPROVED" if action == "approve" else "REJECTED"
-        report["approval_required"] = False
-        if action == "approve":
-            report["approval"] = dict(actor=actor.strip(), plan_digest=plan_digest(report))
-    elif action in ("verify", "close"):
-        if report.get("approval", {}).get("plan_digest") != plan_digest(report):
-            raise ValueError("Plan changed after approval.")
-        if action == "verify":
-            if state not in ("AWAITING_VERIFICATION", "READY_TO_CLOSE") or not report["executed"]:
-                raise ValueError("Verification requires an executed rollback.")
-            if fixture_history:
-                if report.get("follow_up", {}).get("executed"):
-                    raise ValueError("Fixture history predates load shedding. Supply fresh recovery observations.")
-                if report["scenario"] != "M":
-                    raise ValueError("Fixture-history verification is available for M.")
-                report["verification"] = verify_m(report)
-                report["verification"]["plan_digest"] = plan_digest(report)
-                report.setdefault("follow_up", deepcopy(report["verification"]["follow_up"]))
-            else:
-                report["verification"] = verify_recovery(report, observation, live=live)
-            report["simulation"]["customer_recovery"] = (
-                "recovered" if report["verification"]["customer_recovered"] else "unhealthy")
-            report["state"] = "READY_TO_CLOSE" if report["verification"]["passed"] else "AWAITING_VERIFICATION"
-        else:
-            verification = report.get("verification", {})
-            if report.get("follow_up", {}).get("state") == "EXECUTED":
-                raise ValueError("Undo temporary load shedding and verify recovery before closure.")
-            if (state != "READY_TO_CLOSE" or not verification.get("passed")
-                    or verification.get("plan_digest") != plan_digest(report)
-                    or report["simulation"]["configuration"] != report["proposal"]):
-                raise ValueError("Closure requires successful post-rollback verification.")
-            report["state"] = "CLOSED"
-    else:
-        if state not in ("APPROVED", "AWAITING_VERIFICATION"):
-            raise ValueError(f"Execution requires approval. Current state: {state}.")
-        if report["approval"]["plan_digest"] != plan_digest(report):
-            raise ValueError("Plan changed after approval. Execution refused.")
-        changes = report["attribution"]["changes"]
-        expected = {r["field"]: r["current_value"] for r in changes}
-        restored = {r["field"]: r["previous_value"] for r in changes}
-        if report["proposal"] != restored:
-            raise ValueError("Proposal must restore the attributed fields to their previous values.")
-        if state == "AWAITING_VERIFICATION":
-            if report["simulation"]["configuration"] != restored:
-                raise ValueError("Simulated configuration differs from the completed rollback.")
-            return report
-        before = report.get("simulation", {}).get("configuration", expected)
-        if before != expected:
-            raise ValueError("Simulated configuration changed. Rollback precondition failed.")
-        report["simulation"] = dict(mode="report-local", before=before, configuration=restored,
-                                    configuration_verified=True, customer_recovery="unverified")
-        report["state"] = "AWAITING_VERIFICATION"
-        report["executed"] = True
-    report["reason"] = reason.strip()
-    report.setdefault("audit_trail", []).append(dict(
-        event={"approve": "human_approved", "reject": "human_rejected",
-               "execute": "simulated_rollback_executed",
-               "verify": "post_rollback_verified", "close": "human_closed"}[action],
-        recorded_at=datetime.now(timezone.utc).isoformat(), actor=actor.strip(),
-        rationale=reason.strip(), report_id=report["report_id"],
-        commit=report["attribution"]["commit"], proposal=report["proposal"],
-        plan_digest=plan_digest(report), previous_state=state, state=report["state"],
-        executed=report["executed"]))
-    if action == "verify":
-        report["audit_trail"][-1]["verification"] = deepcopy(report["verification"])
-    return report
+    return domain_transition(report, action, actor, reason, observation, live,
+                             fixture_history, fixture_verifier=verify_m)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", nargs="?", choices=("A", "B", "F", "M"), default="A")
+    parser.add_argument("scenario", nargs="?", choices=SCENARIOS, default="A")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--db", help="database path (default: scenario-<letter>.sqlite3)")
+    parser.add_argument('--export-slo',action='store_true',help='print configured Prometheus burn rules without creating a report')
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--show", action="store_true", help="read a saved investigation")
     actions.add_argument("--approve", action="store_true", help="approve the saved rollback plan")
@@ -305,7 +76,13 @@ def main():
     parser.add_argument("--report-id", type=int, help="saved report ID (required for decisions and execution)")
     parser.add_argument("--actor", help="local operator identity, recorded as supplied")
     parser.add_argument("--reason", help="operator rationale")
+    parser.add_argument('--role',default='team-lead',choices=('operator','team-lead','service-owner','viewer'),help='local demo role')
+    parser.add_argument('--expected-plan-digest',help='optional digest from a prior plan review')
     args = parser.parse_args()
+    if args.export_slo:
+        from core.slo import prometheus_rules
+        print(json.dumps(prometheus_rules(yaml.safe_load(args.config.read_text())),indent=2))
+        return
     action = next((name for name in ("approve", "reject", "execute", "verify", "close", "plan_follow_up", "undo", "analyze")
                    if getattr(args, name)), None)
     if action != "analyze" and (args.model or args.ollama_url):
@@ -322,7 +99,42 @@ def main():
     if args.report_id is not None and not (action or args.show):
         parser.error("--report-id requires --show or a workflow action.")
     try:
-        with closing(sqlite3.connect(args.db or f"scenario-{args.scenario.lower()}.sqlite3")) as db, db:
+        database=args.db or f"scenario-{args.scenario.lower()}.sqlite3"
+        if action and action!='analyze':
+            selected_agent=yaml.safe_load(args.agent_config.read_text())
+            if action=='execute' and selected_agent.get('autonomy',{}).get('kill_switch'):
+                raise ValueError('Configured kill switch holds execution.')
+            from application import Application
+            from core.load_shedding import digest as follow_digest
+            app=Application(database)
+            report=app.get(args.report_id)
+            if report.get('scenario','A')!=args.scenario:raise ValueError('Saved report belongs to a different scenario.')
+            payload=dict(actor=args.actor,reason=args.reason,role=args.role)
+            command=action.replace('_','-')
+            if args.follow_up:command=action+'-follow-up'
+            if action=='undo':command='undo-follow-up'
+            if action=='plan_follow_up':
+                payload['plan']=dict(route=args.route,admit_percent=args.admit_percent,duration_seconds=args.duration_seconds)
+            if action=='approve':
+                payload['expected_plan_digest']=args.expected_plan_digest or plan_digest(report)
+                if args.follow_up:payload['expected_follow_up_digest']=follow_digest(report.get('follow_up',{}).get('plan'))
+            if action=='verify':
+                payload['observation']=json.loads(args.observations.read_text(encoding='utf-8-sig')) if args.observations else collect(report,args.prometheus) if args.prometheus else None
+                payload.update(live=bool(args.prometheus),fixture_history=args.fixture_history)
+            key=f'cli:{args.report_id}:{command}:'+(follow_digest(report['follow_up']['plan']) if args.follow_up else plan_digest(report)) if action=='execute' else uuid.uuid4().hex
+            app.command(args.report_id,command,payload,key)
+            if action=='execute':
+                for _ in range(32):
+                    with app.store.transaction() as connection:
+                        state=connection.execute('SELECT status,error FROM outbox WHERE key=?',(key,)).fetchone()
+                    if state and state[0]=='refused':raise ValueError(state[1])
+                    if state and state[0]=='delivered':break
+                    app.work_once()
+                else:raise ValueError('Action remains queued; run the separate worker to dispatch it.')
+            print(json.dumps(app.get(args.report_id),indent=2))
+            return
+        journal=Store(database)
+        with closing(sqlite3.connect(database)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS reports (body TEXT NOT NULL)")
             # Serialize read/validate/write so concurrent CLI processes cannot execute twice.
             db.execute("BEGIN IMMEDIATE")
@@ -341,6 +153,9 @@ def main():
                 report["report_id"] = report_id
                 expired = expire(report)
                 if action:
+                    controls=journal.controls(report_id,db)
+                    if action=='execute' and (controls.get('kill_switch') or controls.get('takeover') or controls.get('level')=='L0'):
+                        raise ValueError('Operator control holds execution.')
                     observation = json.loads(args.observations.read_text(encoding="utf-8-sig")) if args.observations else None
                     if args.prometheus:
                         if report["state"] not in ("AWAITING_VERIFICATION", "READY_TO_CLOSE"):
@@ -363,18 +178,26 @@ def main():
                         transition(report, action, args.actor, args.reason, observation,
                                    live=bool(args.prometheus), fixture_history=args.fixture_history)
                 if action or expired:
-                    db.execute("UPDATE reports SET body=? WHERE rowid=?",
-                               (json.dumps(report, indent=2), report_id))
+                    journal.save(db,report,action or 'policy_expired')
             else:
                 config = yaml.safe_load(args.config.read_text())
-                report = build_m(load_advanced("M"), config) if args.scenario == "M" else run(
-                    load_scenario(args.scenario, corrected=True), config)
+                data=load_variant(args.scenario) if args.scenario in VARIANTS else load_scenario('A' if args.scenario=='R' else args.scenario,corrected=True) if args.scenario<='H' or args.scenario=='R' else load_advanced(args.scenario)
+                if args.scenario == 'R':
+                    report = run(data, config)
+                    report['scenario'] = 'R'
+                    fault = Path(__file__).resolve().parent.parent/'fixtures/agentic/llm-faults.json'
+                    replay_faults(report, json.loads(fault.read_text()), yaml.safe_load(args.agent_config.read_text()))
+                else:
+                    report = build_m(data, config) if args.scenario == "M" else run(data,config)
                 report_id = db.execute("INSERT INTO reports VALUES (?)", ("{}",)).lastrowid
                 report["report_id"] = report_id
-                db.execute("UPDATE reports SET body=? WHERE rowid=?",
-                           (json.dumps(report, indent=2), report_id))
+                db.execute('INSERT INTO observations VALUES(?,?,?)',(report_id,json.dumps(data),json.dumps(config)))
+                from budgets import BudgetLedger
+                BudgetLedger.ingest(db,report_id,data,config)
+                report['error_budget']=BudgetLedger.evaluate(db,report_id,config)
+                journal.save(db,report,'incident_created')
         print(json.dumps(report, indent=2))
-    except (ValueError, OSError, sqlite3.Error) as error:
+    except (ValueError,PermissionError,OSError,sqlite3.Error) as error:
         parser.exit(1, f"{error}\n")
 
 

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ledger-capacity
+  namespace: cha-bagan-demo
+data:
+  maxConnections: '20'

@@ -1,0 +1,55 @@
+{
+  "at": "2026-12-04T15:14:05.008004+00:00",
+  "checks": [
+    {
+      "command": "python -m unittest discover -s tests",
+      "platform": "Windows Python 3.14",
+      "tests": 161,
+      "result": "PASS",
+      "seconds": 148.153
+    },
+    {
+      "command": "docker run --rm --mount <repository> --workdir /workspace stack-api-a python -m unittest discover -s tests",
+      "platform": "Linux Python 3.12 deployment image",
+      "tests": 160,
+      "result": "PASS",
+      "seconds": 149.518,
+      "scope": "Before the final follow-up digest export; that addition passed the later161test full Windows suite and seven targeted lifecycle/load-shedding tests"
+    },
+    {
+      "command": "npm test",
+      "tests": 6,
+      "result": "PASS"
+    },
+    {
+      "command": "npm run build",
+      "result": "PASS"
+    },
+    {
+      "command": "python tools/check_fixtures.py",
+      "result": "PASS"
+    },
+    {
+      "command": "python tests/check_cases.py",
+      "result": "PASS"
+    },
+    {
+      "command": "python tools/make_fixtures.py --out <temporary-directory>; compare SHA256 by relative filename",
+      "files": 39,
+      "result": "PASS"
+    },
+    {
+      "command": "promtool check rules /dev/stdin",
+      "rules": 4,
+      "result": "PASS"
+    },
+    {
+      "command": "python -m compileall -q starter tests",
+      "result": "PASS"
+    },
+    {
+      "command": "git diff HEAD --check",
+      "result": "PASS"
+    }
+  ]
+}

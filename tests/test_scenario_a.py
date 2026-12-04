@@ -207,6 +207,8 @@ class HumanWorkflowTest(unittest.TestCase):
         self.assertEqual(verified["audit_trail"][-1]["verification"], verified["verification"])
         closed = self.decision("--close")
         self.assertEqual(closed["state"], "CLOSED")
+        self.assertEqual(closed['budget_consumption']['baseline_errors'],4260)
+        self.assertEqual(closed['budget_consumption']['recovery_errors'],18)
         self.assertEqual(closed["audit_trail"][-1]["event"], "human_closed")
         self.assertEqual(closed, self.invoke("--show", *self.target))
         self.decision("--close", success=False)

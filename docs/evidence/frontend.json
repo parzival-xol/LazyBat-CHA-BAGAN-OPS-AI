@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-04T15:13:28.037585+00:00",
+  "endpoint": "http://127.0.0.1:5173",
+  "scope": "Real production frontend container, same-origin API proxy, two local APIs and durable SQLite; fixture replay and explicitly synthetic recovery, not a live customer recovery claim",
+  "browser_checks": {
+    "create_incident": 5,
+    "exact_plan_approval_persisted": true,
+    "kill_persisted_across_reload": true,
+    "kill_restored_after_test": true,
+    "closure_blocked_without_verification": true,
+    "verified_simulation_closed_incident": 4,
+    "rejection_persisted_incident": 6,
+    "incident_navigation_resets_command_json_rationale_and_role": true,
+    "proxy_stopped_cached_evidence_visible": true,
+    "proxy_stopped_kill_and_command_buttons_disabled": true,
+    "proxy_restored": true,
+    "platform_health_uses_measured_worker_queue_alerts": true
+  },
+  "automated_checks": {
+    "transport_and_polling_tests": 6,
+    "build": "TypeScript and production Vite build",
+    "slow_read_test": "Virtual-clock 6-second read is retained; 15-second failed read marks offline before next poll",
+    "follow_up": "Reviewed digest sent; backend regression accepts current digest and refuses stale edited plan"
+  },
+  "limits": [
+    "Caller-supplied demonstration roles; no identity provider",
+    "Advanced commands use explicit JSON fields",
+    "No full 30-day telemetry or organizer calibration labels"
+  ]
+}
