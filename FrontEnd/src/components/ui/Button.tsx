@@ -5,9 +5,9 @@ type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border border-primary bg-primary text-on-primary hover:bg-primary-hover active:bg-primary",
+    "border border-[#2C4A39] bg-[#1D3629] text-ink hover:border-primary hover:bg-[#254532] active:bg-[#162A21]",
   secondary:
-    "border border-line bg-[#1D3629] text-ink hover:border-primary/50 hover:bg-line/40",
+    "border border-[#2C4A39] bg-[#1D3629] text-ink hover:border-primary hover:bg-[#254532]",
   danger:
     "border border-critical/40 bg-[#162A21] text-critical hover:bg-canvas",
   ghost:

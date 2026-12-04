@@ -62,5 +62,21 @@
   },
   "scope": "Fresh local startup and simulated F remediation; historical real GitHub/Argo/Ollama runs remain separately labelled.",
   "publication": "Final evidence commit adds documentation only to the candidate. GitHub Actions checks the published final head.",
-  "index_preserved": true
+  "index_preserved": true,
+  "button_reference_correction": {
+    "background": "#1D3629",
+    "text": "#E6F0E8",
+    "border": "#2C4A39",
+    "radius_px": 10,
+    "mobile_height_px": 44,
+    "desktop_height_px": 40,
+    "verified_widths": [
+      320,
+      390,
+      1366
+    ],
+    "frontend_tests": 7,
+    "production_build": "PASS",
+    "scope": "Matches original dark-green Create incident and secondary buttons from the provided screenshot; hover and active states retained."
+  }
 }
