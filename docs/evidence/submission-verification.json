@@ -78,5 +78,24 @@
     "frontend_tests": 7,
     "production_build": "PASS",
     "scope": "Matches original dark-green Create incident and secondary buttons from the provided screenshot; hover and active states retained."
+  },
+  "reference_theme_restoration": {
+    "canvas": "#0F1D17",
+    "surface": "#162A21",
+    "fields_buttons": "#1D3629",
+    "border": "#2C4A39",
+    "border_px": 2,
+    "control_radius_px": 10,
+    "panel_radius_px": 16,
+    "header_control_height_px": 44,
+    "svg": "woven-grid.svg with dark overlay",
+    "verified_widths": [
+      320,
+      390,
+      430,
+      1440
+    ],
+    "production_build": "PASS",
+    "scope": "Restores original full-interface reference palette; keeps SVG, responsive sizes and rounded thicker borders."
   }
 }
