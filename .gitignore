@@ -7,3 +7,8 @@ tsdb-*/
 diagrams/node_modules/
 .DS_Store
 .env
+scenario-a.sqlite3
+scenario-b.sqlite3
+scenario-f.sqlite3
+post-rollback.local.json
+scenario-m.sqlite3

@@ -1,0 +1,16 @@
+{
+  "mode": "simulation",
+  "source": "gateway-edge",
+  "scenario": "F",
+  "report_id": 1,
+  "window": {
+    "start": "2026-12-03T02:05:00+06:00",
+    "end": "2026-12-03T02:10:00+06:00"
+  },
+  "eligible": 30000,
+  "errors": 18,
+  "configuration": {
+    "trafficPolicy.connectionPool.tcp.maxConnections": "200",
+    "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "1024"
+  }
+}
