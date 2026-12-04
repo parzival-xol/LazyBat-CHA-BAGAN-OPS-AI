@@ -1,0 +1,18 @@
+# Merge with slo.example.yaml at startup: server.py --config this-file.yaml.
+# Swap one query port to live without changing the application or incident.
+telemetry:
+  metrics: {adapter: fixture}
+  logs: {adapter: fixture}
+  traces: {adapter: fixture}
+  changes: {adapter: fixture}
+reasoning:
+  adapter: rules
+  llm:
+    provider: ollama
+    endpoint: http://localhost:11434
+    model: qwen2.5:0.5b
+    timeout_seconds: 30
+latency: {threshold_ms: 300}
+low_traffic: {min_requests: 100}
+# A trusted local repository path is needed for real field-level Git PR artifacts:
+# remediation: {adapter: git_pr, repository: C:/path/to/mesh-repository}

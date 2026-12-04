@@ -1,0 +1,222 @@
+{
+  "at": "2026-12-04T14:43:52.344382+00:00",
+  "injected_conditions": [
+    "page_burn",
+    "controller_reverted"
+  ],
+  "killed_components": [
+    "worker",
+    "otel-collector",
+    "ollama"
+  ],
+  "firing": {
+    "mode": "degraded",
+    "unavailable": [
+      "llm",
+      "collector"
+    ],
+    "unknown_dependencies": [],
+    "telemetry_export": "configured",
+    "own_slo": {
+      "objective": 0.999,
+      "window_seconds": 300,
+      "requests": 119,
+      "errors": 0,
+      "error_rate": 0.0,
+      "burn_rate": 0.0,
+      "budget_remaining_requests": 0.11900000000000001,
+      "status": "healthy",
+      "request_rate": 0.39666666666666667,
+      "mean_latency_seconds": 0.030351733125940927,
+      "measurement": "Instrumented API handlers; rolling 300s; arithmetic mean; observed traffic concurrency"
+    },
+    "deadman": {
+      "firing": true,
+      "last_heartbeat": 1796395434.711808,
+      "threshold_seconds": 30
+    },
+    "worker": {
+      "healthy": false,
+      "heartbeat": 1796395434.711808
+    },
+    "queue": {
+      "depth": 1,
+      "oldest_age_seconds": 28.96172022819519
+    },
+    "actions": {
+      "success": 1,
+      "failure": 0
+    },
+    "alerts": {
+      "page_burn": {
+        "firing": true,
+        "condition": "Paired burn windows exceed a page tier",
+        "window": "R8 paired long AND short windows",
+        "recovery_condition": "No page tier is crossed",
+        "observed_at": 1796395464.8954496,
+        "transition": "unchanged",
+        "evidence": {
+          "page_burn": true,
+          "worker_stalled": true,
+          "queue_age_seconds": 28.96172022819519,
+          "controller_reverted": true
+        }
+      },
+      "worker_queue": {
+        "firing": true,
+        "condition": "Worker heartbeat older than 30s or oldest queued action older than 60s",
+        "window": "Heartbeat age 30s; queue age 60s",
+        "recovery_condition": "Worker heartbeat fresh and queue age <=60s",
+        "observed_at": 1796395464.8954496,
+        "transition": "firing",
+        "evidence": {
+          "page_burn": true,
+          "worker_stalled": true,
+          "queue_age_seconds": 28.96172022819519,
+          "controller_reverted": true
+        }
+      },
+      "controller_reverted": {
+        "firing": true,
+        "condition": "Controller has reverted a platform action",
+        "window": "Latest reconciliation observation",
+        "recovery_condition": "Later reconciliation confirms no reverted action",
+        "observed_at": 1796395464.8954496,
+        "transition": "unchanged",
+        "evidence": {
+          "page_burn": true,
+          "worker_stalled": true,
+          "queue_age_seconds": 28.96172022819519,
+          "controller_reverted": true
+        }
+      }
+    },
+    "requests_total": 119,
+    "errors_total": 0,
+    "duration_seconds_sum": 3.6118562419869704,
+    "telemetry_dropped_total": 16,
+    "health_observation": {
+      "backend_available": true,
+      "controller_reverted": true,
+      "evidence": [
+        "backend_available: no configured live dependency; retained previous observation or unknown",
+        "llm_available: no configured live dependency; retained previous observation or unknown",
+        "Retained incident signals from observation dependency:ee3db20abfa4406690b6fe3a3de84a5a"
+      ],
+      "injected": false,
+      "llm_available": false,
+      "observation_id": "dependency:5ae80a3aee2546f98a60d244d031a0e4",
+      "observed_at": "2026-12-04T14:44:15.297946+00:00",
+      "page_burn": true,
+      "source": "dependency-readiness-http"
+    }
+  },
+  "model_failure": {
+    "status": "NEEDS_REVIEW",
+    "failure": "adapter request failed: URLError",
+    "input_preserved": true,
+    "executed": false
+  },
+  "cleared": {
+    "mode": "normal",
+    "unavailable": [],
+    "unknown_dependencies": [],
+    "telemetry_export": "configured",
+    "own_slo": {
+      "objective": 0.999,
+      "window_seconds": 300,
+      "requests": 131,
+      "errors": 0,
+      "error_rate": 0.0,
+      "burn_rate": 0.0,
+      "budget_remaining_requests": 0.131,
+      "status": "healthy",
+      "request_rate": 0.43666666666666665,
+      "mean_latency_seconds": 0.027734709839586067,
+      "measurement": "Instrumented API handlers; rolling 300s; arithmetic mean; observed traffic concurrency"
+    },
+    "deadman": {
+      "firing": false,
+      "last_heartbeat": 1796395469.294119,
+      "threshold_seconds": 30
+    },
+    "worker": {
+      "healthy": true,
+      "heartbeat": 1796395469.294119
+    },
+    "queue": {
+      "depth": 0,
+      "oldest_age_seconds": 0
+    },
+    "actions": {
+      "success": 2,
+      "failure": 0
+    },
+    "alerts": {
+      "page_burn": {
+        "firing": false,
+        "condition": "Paired burn windows exceed a page tier",
+        "window": "R8 paired long AND short windows",
+        "recovery_condition": "No page tier is crossed",
+        "observed_at": 1796395469.4278777,
+        "transition": "unchanged",
+        "evidence": {
+          "page_burn": false,
+          "worker_stalled": false,
+          "queue_age_seconds": 0,
+          "controller_reverted": false
+        }
+      },
+      "worker_queue": {
+        "firing": false,
+        "condition": "Worker heartbeat older than 30s or oldest queued action older than 60s",
+        "window": "Heartbeat age 30s; queue age 60s",
+        "recovery_condition": "Worker heartbeat fresh and queue age <=60s",
+        "observed_at": 1796395469.4278777,
+        "transition": "unchanged",
+        "evidence": {
+          "page_burn": false,
+          "worker_stalled": false,
+          "queue_age_seconds": 0,
+          "controller_reverted": false
+        }
+      },
+      "controller_reverted": {
+        "firing": false,
+        "condition": "Controller has reverted a platform action",
+        "window": "Latest reconciliation observation",
+        "recovery_condition": "Later reconciliation confirms no reverted action",
+        "observed_at": 1796395469.4278777,
+        "transition": "unchanged",
+        "evidence": {
+          "page_burn": false,
+          "worker_stalled": false,
+          "queue_age_seconds": 0,
+          "controller_reverted": false
+        }
+      }
+    },
+    "requests_total": 131,
+    "errors_total": 0,
+    "duration_seconds_sum": 3.633246988985775,
+    "telemetry_dropped_total": 16,
+    "health_observation": {
+      "backend_available": true,
+      "controller_reverted": false,
+      "evidence": [
+        "backend_available: no configured live dependency; retained previous observation or unknown",
+        "llm_available: no configured live dependency; retained previous observation or unknown",
+        "Retained incident signals from observation 70ff46c81a0040c1b7d2e32b4b927fdf-clear"
+      ],
+      "injected": false,
+      "llm_available": true,
+      "observation_id": "dependency:d046003dd9fb4647ade23da76fa77223",
+      "observed_at": "2026-12-04T14:44:29.189130+00:00",
+      "page_burn": false,
+      "source": "dependency-readiness-http"
+    }
+  },
+  "report_id": 3,
+  "effect_count": 1,
+  "replay_safe": true
+}

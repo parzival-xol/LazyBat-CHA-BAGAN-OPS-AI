@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-04T15:02:22.060318+00:00",
+  "endpoint": "http://127.0.0.1:8088",
+  "chaos": true,
+  "instances": [
+    "3a5653529955",
+    "da25981eed9c"
+  ],
+  "failover_seconds": 0.005653399995935615,
+  "report_id": 4,
+  "executed": true,
+  "effect_count": 1,
+  "replay_recorded": true,
+  "event_rebuild_matches": true,
+  "duration_seconds": 6.731457599998976
+}

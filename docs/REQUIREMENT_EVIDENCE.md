@@ -1,0 +1,58 @@
+# Requirement-to-evidence checklist
+
+Updated 2026-12-04. **Implemented/tested** describes local code and executable contracts; **measured** identifies captured real-process/network results; **simulated** identifies fixture effects and local stand-ins. A row is not production certification or organizer acceptance. See the [running guide](RUNNING.md) and [architecture](ARCHITECTURE.md) for reproduction and limits.
+
+| Requirement | Implemented behavior and evidence | Scope / remaining limits |
+| --- | --- | --- |
+| R1 Honest SLI | Configured exclusions/counterfactuals, objective recomputation and durable stream budgets. [SLI tests](../tests/test_scenario_a.py), [budget tests](../tests/test_budgets.py), [SLO tests](../tests/test_slo.py). | Coverage is explicit; no complete 30-day history. Destination counters are labelled proxy SLIs when gateway counters are absent. |
+| R2 Attribution | Object/field/old/new/change, linked metric/log/span evidence and abstention. [Baseline](../tests/test_missing_scenarios.py), [advanced](../tests/test_advanced_scenarios.py), [live collection](../tests/test_live_investigation.py), [scenario results](evidence/scenarios.json). | Supplied J has no observed overflow peak and only successful traces, so it abstains. Controlled tests exercise the overflow mechanism. |
+| R3 Impact | Service/route/replica scope, retry amplification, internal versus customer impact and severity. [Impact scenarios](../tests/test_missing_scenarios.py), [advanced scope](../tests/test_advanced_scenarios.py). | Fixture measurements; missing membership or incomplete live evidence stays an explicit gap. |
+| R4 Safe plan | Recovery ladder, safety classes, ordered guards and human approval. [Saga/guards](../tests/test_saga.py), [agent](../tests/test_agent.py), [application](../tests/test_application.py). | Local roles and approved simulated restoration; no model-authorized production writes. |
+| R5 Execution | Exact-plan approval, command/effect deduplication, audit replay, queued restoration/follow-up and local undo. [Application](../tests/test_application.py), [load shedding](../tests/test_load_shedding.py), measured [deployment](evidence/deployment.json). | SQLite atomicity covers simulated effects. Local Git uses durable intents; external sinks need their own idempotency contract. |
+| R6 Closure | Separate configuration/cause and symptom verification, fresh hold, budget and human closure; failed fix escalates. [Verification](../tests/test_live_verification.py), [M](../tests/test_scenario_m.py), [application](../tests/test_application.py). | Synthetic recovery does not establish causal production recovery. Supplied observations retain source/mode. |
+| R7 Collector | Version-pinned three-signal pipeline and four disclosed fault demonstrations. Measured [pipeline evidence](PIPELINE_EVIDENCE.md), [checker tests](../tests/test_pipeline.py), [Collector config](../stack/otel-collector.yaml). | Real backends with synthetic telemetry. Propagation tests its split-trace consequence; measured 90-second outage proves checker spool/replay, not every lost-ack outcome. |
+| R8 72h SLO | Four paired tiers, resets/gaps, latency/merchant/route SLIs, low traffic, occurrences/timeslices and export. [SLO tests](../tests/test_slo.py), [advanced tests](../tests/test_advanced_scenarios.py), [rules](evidence/slo-rules.yaml). | Missing long windows stay unknown. Short fixtures do not establish a complete paging/budget period. |
+| R9 Correlation | Bounded queries, backend links, ID/exemplar joins, orphan CLIENT evidence and failed joins. [Adapters](../tests/test_adapters.py), [live investigation](../tests/test_live_investigation.py), measured [three-backend queries](PIPELINE_EVIDENCE.md). | Fixture query syntax is restricted; `/changes` is a local aggregation contract, not four vendor integrations. |
+| R10 Mechanisms | Flags/reporters, ranked candidates, four change-source records, controller/authorship variants and emergency identity. [Advanced](../tests/test_advanced_scenarios.py), [saga](../tests/test_saga.py), [implementation](../starter/core/advanced.py). | J inconsistency is reported instead of inventing attribution; no organizer accuracy claim. |
+| R11 Git saga | Field-level Git branch/local PR request, queued opening, exact approval/CI/sync, verification and reverse compensation. [Saga/crash tests](../tests/test_saga.py), [integrated application](../tests/test_application.py), [Git contract](GIT_REMEDIATION.md). | Real local Git, operator-confirmed PR/CI/sync stand-ins. Execute/undo recover matching intents after process death. `undo_sync` remains **HELD** for a separately approved Git rollback. |
+| R12 Verification | Cause and symptom separate; R8 arithmetic over a fresh hold; M retry-storm/load-shedding follow-up. [M](../tests/test_scenario_m.py), [load shedding](../tests/test_load_shedding.py), [Git verification](../tests/test_application.py). | Declared simulation/live source and fresh windows required; action success alone is not recovery. |
+| R13 Platform health | Own OTLP spans/logs/metrics/SLO, worker dead-man, latest observations, background dependency probes and transition-only alerts. [Health](../tests/test_platform_health.py), [runtime](../tests/test_health_integration.py), [real loopback probes](../tests/test_dependency_health.py), measured [resilience](evidence/resilience.json). | Worker/Collector/Ollama kills are real; page/controller conditions are explicitly injected. Unknown fixture dependencies are not reported healthy. |
+| R14 Learning | Explicit-label precision/abstention/evidence validity, recorded-event PIR and earlier correction changes a later decision. [Learning](../tests/test_learning.py), [correction reuse](../tests/test_application.py), [contract](PLATFORM_HEALTH.md). | Organizer truth is unavailable; no labels means **unmeasured**. Free-text correction cannot authorize remediation. |
+| R15 Bounded agent | Typed tools, persisted trajectory, leases, pause/resume with retained budgets, autonomy, takeover/kill and scoped refresh. [Agent](../tests/test_agent.py), [application](../tests/test_application.py), [real-model trajectory](evidence/agent-real-model.json). | Orchestrated tools with a substantive model comparison; recorded agent ends `NEEDS_REVIEW` after seven steps, with no action executed. |
+| R16 Guardrails | External schema/evidence/tool/policy/budget checks, Q/R replay refusal, pre-dispatch controls and exact-plan checks. [Agent](../tests/test_agent.py), [reasoning](../tests/test_reasoning.py), [application](../tests/test_application.py), [validated model call](evidence/model-run.json). | Valid output cannot bypass approval. One local model call is not an accuracy benchmark. |
+| R17 Availability | Two APIs/nginx, separate worker, shared store/idempotency/outbox, readiness and replay after interruption. Measured [deployment](evidence/deployment.json), [resilience](evidence/resilience.json), [server contracts](../tests/test_server.py). | Single-host SQLite and passive nginx failure detection. Current host endpoint is `127.0.0.1:8088`; consult artifact time/endpoint. |
+| Architecture | Pure core/ports, typed pipeline, configurable strategies, contracts, journal/CQRS, outbox and saga. [Boundary test](../tests/test_architecture.py), [pipeline tests](../tests/test_pipeline_domain.py), [C4](ARCHITECTURE.md), [ADRs](adr/001-core-and-ports.md). | Snapshot replay is not a fine-grained domain-event reducer. Authenticated remote systems remain outside local scope. |
+| Documentation/UI | Running guide, C4, five ADRs, backend operator UI/API and evidence labels. [Guide](RUNNING.md), [architecture](ARCHITECTURE.md), [operator UI](../starter/web/operator.html), [API tests](../tests/test_server.py). | Connected same-origin frontend, cached read-only outage mode, digest-bound commands and browser lifecycle checks: [frontend evidence](evidence/frontend.json), [guide](FRONTEND.md). Demo roles remain unauthenticated. |
+
+## Verification and reproduction
+
+The final local pass ran **161 backend tests**, **six frontend tests** and the
+production frontend build successfully. A Linux deployment-image pass ran 160
+tests before the final digest-export addition; the subsequent complete Windows
+pass and targeted lifecycle checks include it. Fixture checks, deterministic
+regeneration of 39 files and promtool validation of four rules passed.
+[Recorded verification](evidence/verification.json) retains commands and scope.
+
+From the repository root:
+
+```powershell
+python -m unittest discover -s tests -p 'test_*.py'
+python tools/check_fixtures.py
+python tests/check_cases.py
+python tools/check_pipeline.py --fault baseline
+```
+
+The first three commands check code/fixtures; HTTP tests require localhost socket access. The pipeline command sends synthetic telemetry to the real running Collector and queries real backends. The historical baseline of 40 tests and socket-denied failures predates these changes; it is not the current suite result. Use the latest execution output rather than that baseline or a stale fixed test count.
+
+The [running guide](RUNNING.md) also documents deployment/resilience checks that deliberately kill local components and restore them. Raw JSON retains timestamps, observations and limitations. [Pipeline evidence](PIPELINE_EVIDENCE.md) records environment, workload, fault steps, observed outcomes and gap/duplicate checks. Model evidence retains input, output, identity, tokens and duration. Do not reinterpret local stand-ins, injected conditions or one model call as production behavior, a percentile benchmark or organizer accuracy evidence.
+
+## Remaining integration boundaries
+
+- Frontend browser checks cover the local fixture replay; advanced operations retain explicit JSON payloads.
+- Complete 30-day workload coverage and organizer calibration labels are unavailable.
+- Supplied J's healthy trace/no-peak seed cannot honestly prove overflow attribution.
+- Hosted PRs, external CI and actual cluster/GitOps sync are not claimed by the local Git stand-in.
+- Compensation after real sync stays held for a separately approved Git rollback.
+- Caller-supplied demo roles are not production identity management; SQLite is single-host storage.
+
+Missing telemetry must not become zero errors, a successful action must not become verified recovery, and stale approval/plan/evidence must not authorize a queued write.

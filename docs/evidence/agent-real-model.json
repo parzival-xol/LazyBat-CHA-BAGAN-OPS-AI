@@ -1,0 +1,549 @@
+{
+  "state": "NEEDS_REVIEW",
+  "executed": false,
+  "agent": {
+    "status": "NEEDS_REVIEW",
+    "trajectory": [
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "query_metrics",
+        "arguments": {
+          "expression": "{}"
+        },
+        "result": {
+          "records": [
+            {
+              "id": "MET-F1",
+              "name": "http_requests_total",
+              "labels": {
+                "service": "payments-api",
+                "source": "gateway-edge"
+              },
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00",
+              "value": 30000,
+              "service": "payments-api"
+            },
+            {
+              "id": "MET-F2",
+              "name": "http_requests_errors_total",
+              "labels": {
+                "service": "payments-api",
+                "source": "gateway-edge"
+              },
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00",
+              "value": 4260,
+              "service": "payments-api"
+            },
+            {
+              "id": "MET-F3",
+              "name": "envoy_cluster_upstream_rq_pending_overflow",
+              "labels": {
+                "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+                "workload": "payments-api"
+              },
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00",
+              "value": 4260
+            }
+          ],
+          "query_link": "fixture:metrics?query=%7B%7D&start=2026-12-03T02%3A00%3A00%2B06%3A00&end=2026-12-03T02%3A05%3A00%2B06%3A00",
+          "gaps": []
+        },
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 0.001618199996300973,
+        "tokens": 3683,
+        "raw_output": "{\"action\": \"query_metrics\", \"arguments\": {\"expression\": \"{}\"}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      },
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "query_logs",
+        "arguments": {
+          "expression": "{}"
+        },
+        "result": {
+          "records": [
+            {
+              "id": "LOG-F1",
+              "timestamp": "2026-12-03T02:03:20+06:00",
+              "service": "payments-api",
+              "level": "warn",
+              "message": "{\"lib\":\"envoy-proxy\",\"msg\":\"upstream connect error or disconnect/reset before headers. reset reason: overflow\",\"upstream\":\"ledger-service\",\"code\":503}",
+              "trace_id": "tr-f01",
+              "response_flags": "UO",
+              "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+              "request_id": "f-0001-7f3c",
+              "reporter": "source",
+              "labels": {}
+            }
+          ],
+          "query_link": "fixture:logs?query=%7B%7D&start=2026-12-03T02%3A00%3A00%2B06%3A00&end=2026-12-03T02%3A05%3A00%2B06%3A00",
+          "gaps": []
+        },
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 0.001538500000606291,
+        "tokens": 3680,
+        "raw_output": "{\"action\": \"query_logs\", \"arguments\": {\"expression\": \"{}\"}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      },
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "get_trace",
+        "arguments": {
+          "expression": "{}"
+        },
+        "result": {
+          "records": [
+            {
+              "id": "SPN-F1",
+              "trace_id": "tr-f01",
+              "span_id": "spn-f1",
+              "parent_span_id": null,
+              "service": "payments-api",
+              "span_kind": "CLIENT",
+              "status_code": "ERROR",
+              "attributes": {
+                "http.response.status_code": 503,
+                "server.address": "ledger-service",
+                "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+                "response_flags": "UO"
+              },
+              "kind": "CLIENT",
+              "labels": {
+                "http.response.status_code": 503,
+                "server.address": "ledger-service",
+                "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+                "response_flags": "UO"
+              },
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00",
+              "timestamp_unknown": true
+            },
+            {
+              "id": "SPN-F2",
+              "trace_id": "tr-f02",
+              "span_id": "f2-srv",
+              "parent_span_id": null,
+              "service": "ledger-service",
+              "span_kind": "SERVER",
+              "status_code": "OK",
+              "attributes": {
+                "http.response.status_code": 200,
+                "db.pool.in_use": 98,
+                "db.pool.max": 100
+              },
+              "kind": "SERVER",
+              "labels": {
+                "http.response.status_code": 200,
+                "db.pool.in_use": 98,
+                "db.pool.max": 100
+              },
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00",
+              "timestamp_unknown": true
+            }
+          ],
+          "query_link": "fixture:traces?query=%7B%7D&start=2026-12-03T02%3A00%3A00%2B06%3A00&end=2026-12-03T02%3A05%3A00%2B06%3A00",
+          "gaps": [
+            {
+              "reason": "timestamp_unknown",
+              "id": "SPN-F1",
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00"
+            },
+            {
+              "reason": "timestamp_unknown",
+              "id": "SPN-F2",
+              "window_start": "2026-12-03T02:00:00+06:00",
+              "window_end": "2026-12-03T02:05:00+06:00"
+            }
+          ]
+        },
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 0.0013092000008327886,
+        "tokens": 3679,
+        "raw_output": "{\"action\": \"get_trace\", \"arguments\": {\"expression\": \"{}\"}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      },
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "list_changes",
+        "arguments": {},
+        "result": [
+          {
+            "id": "CFG-020",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "100",
+            "current_value": "200",
+            "commit_sha": "9a0b3c1",
+            "author": "rakib.hasan@kolapata.example",
+            "committed_at": "2026-12-01T11:00:00+06:00",
+            "message": "restore ledger pool after load test",
+            "is_emergency": false,
+            "labels": {}
+          },
+          {
+            "id": "CFG-021",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "commit_sha": "f3e8d21",
+            "author": "tanvir.ahmed@kolapata.example",
+            "committed_at": "2026-12-03T01:43:00+06:00",
+            "message": "EMERGENCY-1142: cap ledger upstream connections; ledger DB saturated by settlement batch",
+            "is_emergency": true,
+            "merged_at": "2026-12-03T01:43:30+06:00",
+            "synced_at": "2026-12-03T01:44:00+06:00",
+            "labels": {}
+          },
+          {
+            "id": "CFG-021b",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+            "previous_value": "1024",
+            "current_value": "10",
+            "commit_sha": "f3e8d21",
+            "author": "tanvir.ahmed@kolapata.example",
+            "committed_at": "2026-12-03T01:43:00+06:00",
+            "message": "EMERGENCY-1142: cap ledger upstream connections; ledger DB saturated by settlement batch",
+            "is_emergency": true,
+            "merged_at": "2026-12-03T01:43:30+06:00",
+            "synced_at": "2026-12-03T01:44:00+06:00",
+            "labels": {}
+          }
+        ],
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 0.002114499999152031,
+        "tokens": 3664,
+        "raw_output": "{\"action\": \"list_changes\", \"arguments\": {}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      },
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "propose_attribution",
+        "arguments": {},
+        "result": {
+          "attribution": {
+            "commit": "f3e8d21",
+            "changes": [
+              {
+                "id": "CFG-021",
+                "repository": "infra/mesh",
+                "path": "destinationrules/ledger-service.yaml",
+                "object_kind": "DestinationRule",
+                "object_name": "ledger-service",
+                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                "previous_value": "200",
+                "current_value": "20",
+                "commit_sha": "f3e8d21",
+                "author": "tanvir.ahmed@kolapata.example",
+                "committed_at": "2026-12-03T01:43:00+06:00",
+                "message": "EMERGENCY-1142: cap ledger upstream connections; ledger DB saturated by settlement batch",
+                "is_emergency": true,
+                "merged_at": "2026-12-03T01:43:30+06:00",
+                "synced_at": "2026-12-03T01:44:00+06:00"
+              },
+              {
+                "id": "CFG-021b",
+                "repository": "infra/mesh",
+                "path": "destinationrules/ledger-service.yaml",
+                "object_kind": "DestinationRule",
+                "object_name": "ledger-service",
+                "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+                "previous_value": "1024",
+                "current_value": "10",
+                "commit_sha": "f3e8d21",
+                "author": "tanvir.ahmed@kolapata.example",
+                "committed_at": "2026-12-03T01:43:00+06:00",
+                "message": "EMERGENCY-1142: cap ledger upstream connections; ledger DB saturated by settlement batch",
+                "is_emergency": true,
+                "merged_at": "2026-12-03T01:43:30+06:00",
+                "synced_at": "2026-12-03T01:44:00+06:00"
+              }
+            ],
+            "metrics": [
+              {
+                "id": "MET-F3",
+                "name": "envoy_cluster_upstream_rq_pending_overflow",
+                "labels": {
+                  "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+                  "workload": "payments-api"
+                },
+                "window_start": "2026-12-03T02:00:00+06:00",
+                "window_end": "2026-12-03T02:05:00+06:00",
+                "value": 4260
+              }
+            ],
+            "log": {
+              "id": "LOG-F1",
+              "timestamp": "2026-12-03T02:03:20+06:00",
+              "service": "payments-api",
+              "level": "warn",
+              "message": "{\"lib\":\"envoy-proxy\",\"msg\":\"upstream connect error or disconnect/reset before headers. reset reason: overflow\",\"upstream\":\"ledger-service\",\"code\":503}",
+              "trace_id": "tr-f01",
+              "response_flags": "UO",
+              "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+              "request_id": "f-0001-7f3c",
+              "reporter": "source"
+            },
+            "span": {
+              "id": "SPN-F1",
+              "trace_id": "tr-f01",
+              "span_id": "spn-f1",
+              "parent_span_id": null,
+              "service": "payments-api",
+              "span_kind": "CLIENT",
+              "status_code": "ERROR",
+              "attributes": {
+                "http.response.status_code": 503,
+                "server.address": "ledger-service",
+                "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+                "response_flags": "UO"
+              }
+            }
+          },
+          "requires_operator": true,
+          "corroborated": true
+        },
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 0.006535799999255687,
+        "tokens": 3671,
+        "raw_output": "{\"action\": \"propose_attribution\", \"arguments\": {}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      },
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "propose_plan",
+        "arguments": {},
+        "result": {
+          "comparison": {
+            "recommendation": "rollback",
+            "options": [
+              {
+                "action": "rollback",
+                "rationale": "Rollback the current state to a previous stable version to avoid any potential issues caused by the emergency change.",
+                "evidence_ids": [
+                  "approval_hold:0",
+                  "approval_hold:1"
+                ]
+              },
+              {
+                "action": "load_shedding",
+                "rationale": "Load shedding is an alternative method for handling large-scale changes, but it may not be suitable in this case due to the recent human approval.",
+                "evidence_ids": [
+                  "approval_hold:0",
+                  "approval_hold:1"
+                ]
+              },
+              {
+                "action": "manual_review",
+                "rationale": "Manual review involves a human reviewer who can assess the impact and propose solutions. This method is more appropriate for stable changes that do not require immediate rollback.",
+                "evidence_ids": [
+                  "approval_hold:0",
+                  "approval_hold:1"
+                ]
+              }
+            ],
+            "uncertainty": ">"
+          },
+          "requires_human_confirmation": true,
+          "_token_charge": 6394,
+          "ladder": [
+            "retry_with_backoff",
+            "refresh",
+            "circuit_break_single_route",
+            "fallback",
+            "roll_back",
+            "quarantine",
+            "escalate"
+          ],
+          "safety": {
+            "idempotency": "idempotent",
+            "reversible": true,
+            "blast_radius": {
+              "services": [
+                "payments-api"
+              ],
+              "routes": [
+                "/v1/payments/charge",
+                "/v1/payments/refund",
+                "/v1/payments/status"
+              ],
+              "pods": []
+            }
+          }
+        },
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 26.418579200006207,
+        "tokens": 10058,
+        "raw_output": "{\"action\": \"propose_plan\", \"arguments\": {}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      },
+      {
+        "input_digest": "027903d025903f188c1088bfde2a8aa49f3c45fb8a7c17bc992e8490fd325fe3",
+        "reasoning_summary": "Observe, propose, act only through approved tools, then reflect on fresh observations.",
+        "tool": "ask_operator",
+        "arguments": {
+          "question": "Do you confirm the attributed change and approve the evidenced restoration?"
+        },
+        "result": {
+          "question": "Do you confirm the attributed change and approve the evidenced restoration?",
+          "requires_operator": true
+        },
+        "guardrail": {
+          "layer": "passed",
+          "allowed": true
+        },
+        "duration_seconds": 0.006451300003391225,
+        "tokens": 3753,
+        "raw_output": "{\"action\": \"ask_operator\", \"arguments\": {\"question\": \"Do you confirm the attributed change and approve the evidenced restoration?\"}, \"evidence\": [\"change:0\", \"change:1\", \"metric:0\", \"span\", \"log\", \"impact\", \"lifecycle\", \"approval_hold:0\", \"approval_hold:1\"], \"summary\": \"Observe, propose, act only through approved tools, then reflect on fresh observations.\"}",
+        "attempted": true,
+        "job_key": "real-model-agent"
+      }
+    ],
+    "tokens": 32188,
+    "tool_calls": 7,
+    "actions": 0,
+    "token_accounting": "Conservative UTF-8 input/output bound plus reserved LLM prompt/completion bound",
+    "stop_reason": null,
+    "correlation": {
+      "joins": [
+        {
+          "record": "LOG-F1",
+          "spans": [
+            "SPN-F1"
+          ],
+          "via": "trace_id"
+        }
+      ],
+      "gaps": [
+        {
+          "reason": "metric_exemplar_missing",
+          "id": "MET-F1"
+        },
+        {
+          "reason": "metric_exemplar_missing",
+          "id": "MET-F2"
+        },
+        {
+          "reason": "metric_exemplar_missing",
+          "id": "MET-F3"
+        },
+        {
+          "reason": "orphan_client_span",
+          "id": "SPN-F1",
+          "trace_id": "tr-f01",
+          "evidence": {
+            "id": "SPN-F1",
+            "trace_id": "tr-f01",
+            "span_id": "spn-f1",
+            "parent_span_id": null,
+            "service": "payments-api",
+            "span_kind": "CLIENT",
+            "status_code": "ERROR",
+            "attributes": {
+              "http.response.status_code": 503,
+              "server.address": "ledger-service",
+              "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+              "response_flags": "UO"
+            },
+            "kind": "CLIENT",
+            "labels": {
+              "http.response.status_code": 503,
+              "server.address": "ledger-service",
+              "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+              "response_flags": "UO"
+            },
+            "window_start": "2026-12-03T02:00:00+06:00",
+            "window_end": "2026-12-03T02:05:00+06:00",
+            "timestamp_unknown": true
+          }
+        }
+      ]
+    }
+  },
+  "reasoning": {
+    "status": "COMPLETE",
+    "adapter": "llm",
+    "comparison": {
+      "recommendation": "rollback",
+      "options": [
+        {
+          "action": "rollback",
+          "rationale": "Rollback the current state to a previous stable version to avoid any potential issues caused by the emergency change.",
+          "evidence_ids": [
+            "approval_hold:0",
+            "approval_hold:1"
+          ]
+        },
+        {
+          "action": "load_shedding",
+          "rationale": "Load shedding is an alternative method for handling large-scale changes, but it may not be suitable in this case due to the recent human approval.",
+          "evidence_ids": [
+            "approval_hold:0",
+            "approval_hold:1"
+          ]
+        },
+        {
+          "action": "manual_review",
+          "rationale": "Manual review involves a human reviewer who can assess the impact and propose solutions. This method is more appropriate for stable changes that do not require immediate rollback.",
+          "evidence_ids": [
+            "approval_hold:0",
+            "approval_hold:1"
+          ]
+        }
+      ],
+      "uncertainty": ">"
+    },
+    "failure": null,
+    "tokens": {
+      "input": 1934,
+      "output": 193
+    },
+    "rejected_response": null
+  },
+  "agent_review_required": false
+}

@@ -22,6 +22,9 @@ def context(report):
             evidence[key] = cause[key]
     if report.get("canary_evidence"):
         evidence["canary"] = report["canary_evidence"]
+    if report.get('queried_evidence'):
+        evidence['fresh_queries']={k:dict(query_link=v.get('query_link'),gaps=v.get('gaps'),record_count=len(v.get('records',[])))
+                                   for k,v in report['queried_evidence'].items()}
     verification = report.get("verification")
     if verification:
         observation = verification["observation"]
@@ -45,7 +48,7 @@ def context(report):
     follow = report.get("follow_up")
     if follow:
         evidence["follow_up"] = follow
-    eligible = dict(rollback=open_incident and bool(report.get("proposal")) and not report["executed"],
+    eligible = dict(rollback=open_incident and not report.get('agent_review_required') and bool(report.get("proposal")) and not report["executed"],
                     load_shedding=open_incident and bool(follow)
                     and follow["state"] in ("AWAITING_APPROVAL", "APPROVED") and not follow.get("executed", False),
                     manual_review=True)
@@ -164,6 +167,20 @@ def validate(result, data):
     return result
 
 
+def output_schema(data):
+    holds=[key for key,value in data['evidence'].items() if key.startswith('approval_hold:') and value['active']]
+    option=dict(type='object',additionalProperties=False,required=['action','rationale','evidence_ids'],
+                properties=dict(action=dict(type='string',enum=list(ACTIONS)),
+                                rationale=dict(type='string',maxLength=240),
+                                evidence_ids=dict(type='array',minItems=1,items=dict(type='string',enum=list(data['evidence'])))))
+    if holds:
+        option['properties']['evidence_ids'].update(prefixItems=[dict(const=key) for key in holds],minItems=len(holds))
+    return dict(type='object',additionalProperties=False,required=['recommendation','options','uncertainty'],
+                properties=dict(recommendation=dict(type='string',enum=[a for a in ACTIONS if data['eligible'][a]]),
+                                options=dict(type='array',minItems=3,maxItems=3,items=option),
+                                uncertainty=dict(type='string',maxLength=240)))
+
+
 def analyze(report, config, actor, reason):
     if not actor or not actor.strip() or not reason or not reason.strip():
         raise ValueError("Supply a non-empty --actor and --reason.")
@@ -197,11 +214,14 @@ def analyze(report, config, actor, reason):
                   "Each evidence_ids list must cite keys from evidence. Explain uncertainty. You can "
                   "Use report-specific explanations. Cite every active approval_hold evidence ID in "
                   "both rollback and manual_review options. Distinguish proposed from executed actions. "
-                  "propose no other actions and have no execution authority.")
-        body = dict(model=llm["model"], stream=False, format="json",
+                  "propose no other actions and have no execution authority. Use compact JSON. "
+                  "Each rationale and uncertainty must be one concise sentence of at most 20 words.")
+        holds=[key for key,value in data['evidence'].items() if key.startswith('approval_hold:') and value['active']]
+        if holds:prompt+=' Every evidence_ids array MUST begin with these exact protected-change evidence IDs: '+json.dumps(holds)+'.'
+        body = dict(model=llm["model"], stream=False, format=output_schema(data),
                     messages=[dict(role="system", content=prompt),
                               dict(role="user", content=json.dumps(data))],
-                    options=dict(temperature=0, num_predict=1200))
+                    options=dict(temperature=0, num_predict=768, num_ctx=8192, num_thread=4))
         record.update(model=llm["model"], endpoint=endpoint, model_calls=1)
         try:
             request = Request(endpoint.rstrip("/")+"/api/chat", data=json.dumps(body).encode(),

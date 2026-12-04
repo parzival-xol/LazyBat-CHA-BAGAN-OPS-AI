@@ -1,324 +1,115 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, WifiOff } from "lucide-react";
-import {
-  Navigate,
-  NavLink,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
-import { fetchHealth, fetchScenarios } from "./api";
-import type { PlatformHealth, Scenario, ScenarioId } from "./mocks";
-import { Sidebar } from "./components/Sidebar";
-import { TopBar, type Role } from "./components/TopBar";
-import { Button, cn } from "./components/ui";
-import { DataState } from "./components/DataState";
-import { IncidentList } from "./views/IncidentList";
-import { IncidentDetail } from "./views/IncidentDetail";
-import { HistoryView } from "./views/HistoryView";
-import { HealthView } from "./views/HealthView";
-import { Styleguide } from "./views/Styleguide";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Sidebar } from './components/Sidebar';
+import { TopBar, type Role } from './components/TopBar';
+import { Badge, Button, Panel, StatCard, Tabs } from './components/ui';
+import { command, headline, request, reviewedFields, startPolling, type Controls, type Platform, type Report } from './live';
 
-const pages = [
-  { to: "/incidents", label: "Incidents" },
-  { to: "/history", label: "History" },
-  { to: "/health", label: "Health" },
-];
-
-const SNAPSHOT_KEY = "cha-bagan:last-snapshot:v1";
-
-interface Snapshot {
-  scenarios: Scenario[];
-  health: PlatformHealth;
-  savedAt: string;
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
+const CACHE = 'cha-bagan:backend-snapshot:v2';
+interface Snapshot { reports: Report[]; scenarios: string[]; platform: Platform; detail?: Report; controls?: Controls; history?: unknown[]; savedAt: string }
+function cached(): Snapshot | null {
+  try { const value = JSON.parse(localStorage.getItem(CACHE) ?? 'null'); return value && Array.isArray(value.reports) && Array.isArray(value.scenarios) && value.platform && typeof value.savedAt === 'string' ? value : null; } catch { return null; }
 }
-
-function readSnapshot(): Snapshot | null {
-  try {
-    const raw = window.localStorage.getItem(SNAPSHOT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<Snapshot>;
-    if (
-      !Array.isArray(parsed.scenarios) ||
-      !parsed.health ||
-      typeof parsed.savedAt !== "string"
-    ) {
-      return null;
-    }
-    return parsed as Snapshot;
-  } catch {
-    return null;
-  }
-}
-
-function saveSnapshot(snapshot: Snapshot) {
-  try {
-    window.localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
-  } catch {
-    // A full or unavailable cache must not break the screen.
-  }
-}
+function Json({value}: {value: unknown}) { return <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap break-words text-xs leading-5">{JSON.stringify(value ?? {status:'Not observed'}, null, 2)}</pre>; }
+const inputClass = 'rounded-control border border-line bg-raised px-3 py-2 text-sm text-ink';
+const stages = ['observe','attribute','decide','verify'].map(id => ({id, label:id[0].toUpperCase()+id.slice(1)}));
 
 export default function App() {
+  const location = useLocation();
+  return <LiveApp key={location.pathname} />;
+}
+
+function LiveApp() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [initialSnapshot] = useState<Snapshot | null>(readSnapshot);
-  const [scenarios, setScenarios] = useState<Scenario[] | null>(
-    initialSnapshot?.scenarios ?? null
-  );
-  const [health, setHealth] = useState<PlatformHealth | null>(
-    initialSnapshot?.health ?? null
-  );
-  const [loading, setLoading] = useState(true);
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(
-    initialSnapshot ? new Date(initialSnapshot.savedAt) : null
-  );
-  const [scenarioId, setScenarioId] = useState<ScenarioId | null>(
-    initialSnapshot?.scenarios[0]?.id ?? null
-  );
-  const [tab, setTab] = useState("observe");
-  const [role, setRole] = useState<Role>("SRE");
-  const [kill, setKill] = useState(false);
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const [requests, setRequests] = useState<Record<string, boolean>>({});
-  const [rejections, setRejections] = useState<Record<string, boolean>>({});
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const selected = Number(location.pathname.match(/^\/incidents\/(\d+)$/)?.[1]) || null;
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(cached);
+  const [offline, setOffline] = useState(true);
+  const [message, setMessage] = useState('');
+  const [connectionError, setConnectionError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const sequence = useRef(0);
+  const retry = useRef<{signature: string; key: string} | null>(null);
+  const [role, setRole] = useState<Role>('SRE');
+  const [actor, setActor] = useState('');
+  const [reason, setReason] = useState('');
+  const [scenario, setScenario] = useState('A');
+  const [tab, setTab] = useState('observe');
+  const [action, setAction] = useState('verify');
+  const [extra, setExtra] = useState('{}');
+  const refresh = useCallback(async () => {
+    const version = ++sequence.current;
     try {
-      const [nextScenarios, nextHealth] = await Promise.all([
-        fetchScenarios(),
-        fetchHealth(),
+      const [reports, scenarios, platform, detail, controls, history] = await Promise.all([
+        request<Report[]>(BASE,'/incidents'), request<string[]>(BASE,'/scenarios'), request<Platform>(BASE,'/platform'),
+        selected ? request<Report>(BASE,`/incidents/${selected}`) : undefined,
+        selected ? request<Controls>(BASE,`/incidents/${selected}/controls`) : undefined,
+        selected ? request<unknown[]>(BASE,`/incidents/${selected}/history`) : undefined,
       ]);
-      const savedAt = new Date();
-      setScenarios(nextScenarios);
-      setHealth(nextHealth);
-      setLastUpdated(savedAt);
-      setApiError(null);
-      saveSnapshot({
-        scenarios: nextScenarios,
-        health: nextHealth,
-        savedAt: savedAt.toISOString(),
-      });
-    } catch {
-      setApiError("The API is unreachable. Retry to reconnect.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+      if (version !== sequence.current) return;
+      if (!Array.isArray(reports) || !reports.every(r => Number.isInteger(r.report_id) && typeof r.state === 'string') || !Array.isArray(scenarios) || !platform.worker || !platform.queue) throw new Error('Unexpected backend response');
+      const value = {reports, scenarios, platform, detail, controls, history, savedAt:new Date().toISOString()};
+      setSnapshot(value); setOffline(false); setConnectionError('');
+      try { localStorage.setItem(CACHE,JSON.stringify(value)); } catch { /* Cache failure must not interrupt live operation. */ }
+    } catch(error) { if (version === sequence.current) { setOffline(true); setConnectionError(String(error)); } }
+  }, [selected]);
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    if (!scenarios?.length) return;
-    if (!scenarioId || !scenarios.some((scenario) => scenario.id === scenarioId)) {
-      setScenarioId(scenarios[0].id);
-    }
-  }, [scenarios, scenarioId]);
-
-  const match = location.pathname.match(/^\/incidents\/([^/]+)$/);
-  const detailId = match?.[1];
-  const detailScenario = detailId
-    ? scenarios?.find((scenario) => scenario.id === detailId)
-    : undefined;
-
-  useEffect(() => {
-    if (detailScenario && detailScenario.id !== scenarioId) {
-      setScenarioId(detailScenario.id);
-    }
-  }, [detailScenario, scenarioId]);
-
-  const hasSnapshot = Boolean(scenarios && health);
-  const readOnly = Boolean(apiError && hasSnapshot);
-  const selectedScenario =
-    detailScenario ??
-    scenarios?.find((scenario) => scenario.id === scenarioId) ??
-    scenarios?.[0];
-
-  const openScenario = (id: ScenarioId) => {
-    setScenarioId(id);
-    setTab("observe");
-    navigate(`/incidents/${id}`);
+    const stop = startPolling(async () => { if (!busyRef.current) await refresh(); });
+    return () => { stop(); sequence.current++; };
+  },[refresh]);
+  const report = snapshot?.detail?.report_id === selected ? snapshot.detail : undefined;
+  const controls = report ? snapshot?.controls : undefined;
+  const kill = controls?.kill_switch ?? false;
+  const disabled = offline || busy || !report || !controls;
+  const perform = async (fn: () => Promise<unknown>) => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); sequence.current++;
+    try { await fn(); setMessage('Backend accepted the request. Worker actions remain queued until processed.'); await refresh(); }
+    catch(error) { setMessage(String(error)); await refresh(); }
+    finally { busyRef.current = false; setBusy(false); }
   };
-
-  const lastUpdatedLabel = lastUpdated
-    ? lastUpdated.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "the last successful load";
-
-  let content: ReactNode;
-  if (!hasSnapshot) {
-    content = loading || !apiError ? (
-      <DataState
-        kind="loading"
-        title="Sardar is reading the garden"
-        description="Fetching the latest scenarios and platform health."
-      />
-    ) : (
-      <DataState
-        kind="error"
-        title="Sardar cannot reach the API"
-        description={apiError}
-        onRetry={() => void loadData()}
-      />
-    );
-  } else if (scenarios && scenarios.length === 0) {
-    content = (
-      <DataState
-        kind="empty"
-        title="The garden is quiet"
-        description="The API returned no incidents. Sardar is watching; new incidents will appear here."
-        onRetry={() => void loadData()}
-      />
-    );
-  } else {
-    content = (
-      <Routes>
-        <Route path="/" element={<Navigate to="/incidents" replace />} />
-        <Route
-          path="/incidents"
-          element={
-            <IncidentList
-              scenarios={scenarios ?? []}
-              closed={closed}
-              onOpen={openScenario}
-            />
-          }
-        />
-        <Route
-          path="/incidents/:scenarioId"
-          element={
-            detailScenario ? (
-              <IncidentDetail
-                key={detailScenario.id}
-                scenario={detailScenario}
-                tab={tab}
-                onTab={setTab}
-                closed={Boolean(closed[detailScenario.id])}
-                kill={kill}
-                role={role}
-                readOnly={readOnly}
-                requested={Boolean(requests[detailScenario.id])}
-                rejected={Boolean(rejections[detailScenario.id])}
-                onBack={() => navigate("/incidents")}
-                onClose={() =>
-                  setClosed((prev) => ({ ...prev, [detailScenario.id]: true }))
-                }
-                onRequestApproval={() =>
-                  setRequests((prev) => ({ ...prev, [detailScenario.id]: true }))
-                }
-                onReject={() =>
-                  setRejections((prev) => ({
-                    ...prev,
-                    [detailScenario.id]: true,
-                  }))
-                }
-              />
-            ) : (
-              <Navigate to="/incidents" replace />
-            )
-          }
-        />
-        <Route
-          path="/history"
-          element={
-            selectedScenario ? (
-              <HistoryView scenario={selectedScenario} />
-            ) : (
-              <Navigate to="/incidents" replace />
-            )
-          }
-        />
-        <Route
-          path="/health"
-          element={<HealthView health={health!} kill={kill} />}
-        />
-        <Route
-          path="/styleguide"
-          element={<Styleguide scenario={selectedScenario} />}
-        />
-        <Route path="*" element={<Navigate to="/incidents" replace />} />
-      </Routes>
-    );
-  }
-
-  return (
-    <div className="min-h-screen">
-      <Sidebar />
-
-      <div className="flex min-h-screen flex-col lg:pl-60">
-        <TopBar
-          scenarios={scenarios ?? []}
-          scenarioId={selectedScenario?.id ?? null}
-          onScenario={openScenario}
-          role={role}
-          onRole={setRole}
-          kill={kill}
-          onKill={() => setKill((value) => !value)}
-          readOnly={readOnly}
-        />
-
-        <nav
-          className="flex gap-1 border-b border-line px-4 py-2 lg:hidden"
-          aria-label="Main"
-        >
-          {pages.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                cn(
-                  "rounded-control px-3 py-2 text-xs",
-                  isActive
-                    ? "bg-surface font-medium text-ink"
-                    : "text-muted hover:text-ink"
-                )
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        {readOnly && (
-          <div
-            className="flex flex-wrap items-center gap-2 border-b border-warn/40 bg-warn/10 px-4 py-2 text-xs leading-5 text-ink md:px-6"
-            role="status"
-            aria-live="polite"
-          >
-            <WifiOff size={14} className="shrink-0 text-warn" aria-hidden="true" />
-            <span>
-              <span className="font-semibold">Read-only.</span> The API is
-              unreachable. Showing the last data from {lastUpdatedLabel}.
-            </span>
-            <Button
-              variant="secondary"
-              className="ml-auto"
-              onClick={() => void loadData()}
-            >
-              Retry
-            </Button>
-          </div>
-        )}
-
-        {kill && (
-          <div className="flex items-center gap-2 border-b border-critical/40 bg-critical/10 px-6 py-2 text-xs text-critical">
-            <AlertTriangle size={14} aria-hidden="true" />
-            Kill switch engaged. Sardar is halted; no action will run until the
-            owner resumes.
-          </div>
-        )}
-
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-6 py-6">
-          {content}
-        </main>
-      </div>
-    </div>
-  );
+  const send = (name: string, fields: Record<string,unknown> = {}) => perform(async () => {
+    if (!report) throw new Error('Open an incident first.');
+    const identity = {actor, role:role === 'Owner' ? 'service-owner' : 'operator', reason};
+    const payload = reviewedFields(report,name,fields);
+    const signature = JSON.stringify([report.report_id,name,identity,payload]);
+    if (retry.current?.signature !== signature) retry.current = {signature,key:crypto.randomUUID()};
+    await command(BASE,report.report_id,name,identity,payload,retry.current.key);
+    retry.current = null;
+  });
+  const open = (id: string) => {setTab('observe');navigate(`/incidents/${id}`);};
+  const metrics = report ? headline(report) : null;
+  const showHealth = location.pathname === '/health';
+  const showHistory = location.pathname === '/history';
+  return <div className="min-h-screen"><Sidebar /><div className="flex min-h-screen flex-col lg:pl-60">
+    <TopBar scenarios={(snapshot?.reports ?? []).map(r => ({id:String(r.report_id),name:`#${r.report_id} · ${r.scenario} · ${r.state}`}))} scenarioId={selected ? String(selected) : null} onScenario={open} role={role} onRole={setRole} kill={kill} onKill={() => void send('controls',{kill_switch:!kill})} readOnly={disabled || role !== 'Owner'} level={controls?.level ?? 'Unknown'} controlDisabledReason={offline ? 'Backend unavailable; cached evidence is read-only' : !report ? 'Open an incident first' : role !== 'Owner' ? 'Owner role required' : busy ? 'A command is in progress' : undefined} />
+    <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-4 px-6 py-6">
+      <nav className="flex gap-2 lg:hidden" aria-label="Main">{['incidents','history','health'].map(page => <Button key={page} variant="secondary" onClick={() => navigate(`/${page}`)}>{page}</Button>)}</nav>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted"><span>{offline ? 'Read-only: backend unavailable; cached evidence only.' : 'Connected · refresh every 5 seconds'} {snapshot && `Last successful read ${new Date(snapshot.savedAt).toLocaleTimeString()}`}</span><Button variant="secondary" disabled={busy} onClick={() => void refresh()}>Refresh</Button></div>
+      {connectionError && <p role="alert" className="text-warn">{connectionError}</p>}
+      {message && <p role="status" className="rounded-control border border-line bg-surface p-3 text-sm">{message}</p>}
+      {kill && <p role="alert" className="text-critical">Backend kill switch engaged. Agent write actions are held.</p>}
+      {!snapshot ? <Panel title="Connecting"><p>Waiting for incident and platform APIs.</p></Panel> : showHealth ? <>
+        <h1 className="text-xl font-medium">Platform health</h1>
+        <div className="grid gap-4 sm:grid-cols-3"><StatCard label="Worker" value={snapshot.platform.worker.healthy ? 'Healthy' : 'Stalled'} delta={snapshot.platform.worker.heartbeat ? new Date(typeof snapshot.platform.worker.heartbeat === 'number' ? snapshot.platform.worker.heartbeat * 1000 : snapshot.platform.worker.heartbeat).toLocaleString() : 'No heartbeat'} tone={snapshot.platform.worker.healthy ? 'ok' : 'critical'} /><StatCard label="Queue" value={String(snapshot.platform.queue.depth)} delta={`Oldest ${snapshot.platform.queue.oldest_age_seconds.toFixed(1)}s`} tone="info" /><StatCard label="Dependencies" value={snapshot.platform.mode} delta="Runtime observations and provenance below" tone="info" /></div>
+        <Panel title="Alerts">{Object.entries(snapshot.platform.alerts).map(([name,a]) => <p key={name} className="mb-2"><Badge variant={a.firing ? 'critical' : 'ok'}>{a.firing ? 'Firing' : 'Clear'}</Badge> {name}: {a.condition}</p>)}</Panel><Panel title="Measured platform status" subtitle="Per-instance capacity is unknown unless supplied by runtime observations."><Json value={snapshot.platform} /></Panel>
+      </> : showHistory ? <><h1 className="text-xl font-medium">History</h1><p>Select an incident to view its durable event journal.</p>{snapshot.reports.map(r => <Button key={r.report_id} variant="secondary" onClick={() => open(String(r.report_id))}>#{r.report_id} · {r.scenario}</Button>)}</> : !selected ? <>
+        <h1 className="text-xl font-medium">Incidents</h1>
+        <Panel title="Create a fixture replay" subtitle="Creates a persisted incident; this does not claim a live customer outage."><div className="flex gap-3"><label>Scenario <select aria-label="Replay scenario" className={inputClass} value={scenario} onChange={e => setScenario(e.target.value)}>{snapshot.scenarios.map(s => <option key={s}>{s}</option>)}</select></label><Button disabled={offline || busy} onClick={() => void perform(async () => { const r=await request<Report>(BASE,'/incidents',{scenario});open(String(r.report_id)); })}>Create incident</Button></div></Panel>
+        <Panel title="Persisted incidents">{!snapshot.reports.length && <p>No incidents yet. Create a replay above.</p>}<div className="space-y-3">{snapshot.reports.map(r => <div key={r.report_id} className="flex flex-wrap items-center gap-3 border-b border-line pb-3"><Badge variant={r.state === 'CLOSED' ? 'ok' : 'warn'}>{r.state}</Badge><Button variant="ghost" onClick={() => open(String(r.report_id))}>#{r.report_id} · Scenario {r.scenario}</Button><span className="text-sm text-muted">{headline(r).sli} customer SLI · {r.mechanism ?? r.reason ?? 'Evidence review required'}</span></div>)}</div></Panel>
+      </> : !report ? <Panel title="Loading incident"><p>Waiting for this incident's evidence and controls.</p></Panel> : <>
+        <Button variant="ghost" onClick={() => navigate('/incidents')}>← Incidents</Button>
+        <div><h1 className="text-xl font-medium">#{report.report_id} · Scenario {report.scenario}</h1><div className="my-2"><Badge variant={report.state === 'CLOSED' ? 'ok' : 'warn'}>{report.state}</Badge> <span className="text-xs text-muted">{report.severity ?? 'Severity unknown'} · Autonomy {controls?.level ?? 'Unknown'}</span></div><p className="text-sm text-muted">{report.mechanism ?? report.reason}</p></div>
+        <Panel title="Operator identity" subtitle="Local demonstration roles; this UI does not authenticate the named operator."><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs">Name<input aria-label="Operator name" className={`${inputClass} mt-1 w-full`} value={actor} onChange={e => setActor(e.target.value)} /></label><label className="text-xs">Rationale<input aria-label="Command rationale" className={`${inputClass} mt-1 w-full`} value={reason} onChange={e => setReason(e.target.value)} /></label></div></Panel>
+        <Tabs items={stages} value={tab} onChange={setTab} />
+        {tab === 'observe' && <><div className="grid gap-4 sm:grid-cols-3"><StatCard label="Customer SLI" value={metrics!.sli} delta={report.impact?.reason ?? 'Configured exclusions applied by backend'} tone="info" /><StatCard label="5m burn" value={metrics!.burn} delta="Unknown when complete edge counters are absent" tone="info" /><StatCard label="Objective" value={report.impact?.objective ? `${report.impact.objective*100}%` : 'Unknown'} delta="Rolling budget coverage is explicit below" tone="info" /></div><Panel title="Impact and service indicators"><Json value={{impact:report.impact,services:report.service_indicators,blast_radius:report.blast_radius,exclusions:report.exclusions}} /></Panel><Panel title="SLO evaluation and budget" subtitle="Paired tiers and incomplete coverage come directly from the backend."><Json value={{evaluation:report.slo_evaluation,budget:report.error_budget}} /></Panel></>}
+        {tab === 'attribute' && <><Panel title="Attribution"><Json value={{attribution:report.attribution,candidates:report.candidates,evidence_gaps:report.evidence_gaps,reason:report.reason}} /></Panel><Panel title="Source evidence"><Json value={report.evidence_bundle ?? report.input_sources} /></Panel></>}
+        {tab === 'decide' && <><Panel title="Reviewed plan" subtitle="Approval covers this exact digest. Execution is a separate queued request."><Json value={{proposal:report.proposal,digest:report.plan_digest,refusal:report.refusal,dispatch:report.dispatch,git_saga:report.git_saga}} /><div className="mt-3 flex flex-wrap gap-2"><Button disabled={disabled || role !== 'Owner' || report.state !== 'AWAITING_APPROVAL'} onClick={() => void send('approve')}>Approve</Button><Button variant="danger" disabled={disabled || role !== 'Owner' || report.state !== 'AWAITING_APPROVAL'} onClick={() => void send('reject')}>Reject</Button><Button disabled={disabled || kill || report.state !== 'APPROVED'} onClick={() => void send('execute')}>Execute approved plan</Button><Button variant="secondary" disabled={disabled || kill} onClick={() => void send('run-agent')}>Run bounded agent</Button></div></Panel><Panel title="Operator controls"><div className="flex flex-wrap gap-2">{['L0','L1','L2','L3'].map(level => <Button key={level} variant="secondary" disabled={disabled || role !== 'Owner'} onClick={() => void send('controls',{level})}>{level}</Button>)}<Button variant="secondary" disabled={disabled || role !== 'Owner'} onClick={() => void send('controls',{takeover:!controls?.takeover})}>{controls?.takeover ? 'Release takeover' : 'Take over'}</Button></div><Json value={{controls,agent:report.agent}} /></Panel></>}
+        {tab === 'verify' && <Panel title="Customer recovery" subtitle="Configuration restoration alone cannot close an incident."><Json value={{verification:report.verification,git_verification:report.git_verification,simulation:report.simulation,follow_up:report.follow_up,follow_up_digest:report.follow_up_digest,budget_consumption:report.budget_consumption}} /><Button disabled={disabled || kill || report.state !== 'READY_TO_CLOSE'} onClick={() => void send('close')}>Close verified incident</Button></Panel>}
+        <Panel title="Evidence and plan commands" subtitle="Supply JSON fields for the selected command. Backend validation, roles and guardrails apply."><div className="space-y-3"><label className="block text-xs">Command<select aria-label="Backend command" className={`${inputClass} ml-3`} value={action} onChange={e => {setAction(e.target.value);setExtra(e.target.value === 'edit-plan' ? JSON.stringify({proposal:report.proposal},null,2) : '{}');}}>{['verify','run-agent','edit-plan','recompute','confirm-attribution','correct-attribution','plan-git','open-pr','git-event','plan-follow-up','approve-follow-up','reject-follow-up','execute-follow-up','undo-follow-up','undo-refresh'].map(a => <option key={a}>{a}</option>)}</select></label><label className="block text-xs">Command fields<textarea aria-label="Command JSON" className={`${inputClass} mt-1 min-h-28 w-full font-mono`} value={extra} onChange={e => setExtra(e.target.value)} /></label><p className="text-xs text-muted">verify: {'{"observation":{...fresh counters, configuration and window...}}'} · recompute: {'{"objective":0.999}'} · plan-git: {'{"field":"attributed field"}'}</p><Button disabled={disabled} onClick={() => {try {const fields=JSON.parse(extra);if (!fields || Array.isArray(fields) || typeof fields !== 'object') throw new Error('Command fields must be a JSON object');void send(action,fields);} catch(error) {setMessage(String(error));}}}>Send command</Button></div></Panel>
+        <Panel title="Durable audit history"><Json value={snapshot.history} /></Panel>
+      </>}
+    </main></div></div>;
 }

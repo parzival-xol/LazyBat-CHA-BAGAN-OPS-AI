@@ -7,4 +7,5 @@ scrape_configs:
     static_configs: [{ targets: ["localhost:9090"] }]
   - job_name: incident-simulation
     static_configs: [{ targets: ["host.docker.internal:9108"] }]
-  # Add your platform's own /metrics endpoint here (R13: observe the observer).
+  - job_name: incident-platform
+    static_configs: [{ targets: ["api-a:8000", "api-b:8000"] }]

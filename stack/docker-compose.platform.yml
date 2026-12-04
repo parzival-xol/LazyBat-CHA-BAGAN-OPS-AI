@@ -1,0 +1,43 @@
+services:
+  api-a:
+    build: {context: .., dockerfile: stack/Dockerfile}
+    volumes: [platform-data:/data]
+    environment: {OTEL_COLLECTOR_ENDPOINT: "http://otel-collector:4318"}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
+    depends_on: [worker]
+  api-b:
+    build: {context: .., dockerfile: stack/Dockerfile}
+    volumes: [platform-data:/data]
+    environment: {OTEL_COLLECTOR_ENDPOINT: "http://otel-collector:4318"}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
+    depends_on: [worker]
+  worker:
+    build: {context: .., dockerfile: stack/Dockerfile}
+    command: [python, starter/worker.py]
+    volumes: [platform-data:/data]
+    environment: {OTEL_COLLECTOR_ENDPOINT: "http://otel-collector:4318"}
+  load-balancer:
+    image: nginx:1.27.2-alpine
+    ports: ["127.0.0.1:8088:8080"]
+    volumes: ["./lb/platform.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [api-a, api-b]
+  ollama:
+    image: ollama/ollama:0.5.7
+    profiles: [ai]
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: [ollama-data:/root/.ollama]
+  frontend:
+    build: {context: .., dockerfile: stack/Dockerfile.frontend}
+    ports: ["127.0.0.1:5173:80"]
+    depends_on: [load-balancer]
+volumes:
+  platform-data: {}
+  ollama-data: {}

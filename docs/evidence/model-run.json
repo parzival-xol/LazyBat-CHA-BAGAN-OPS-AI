@@ -1,0 +1,191 @@
+{
+  "adapter": "llm",
+  "input": {
+    "scenario": "F",
+    "state": "AWAITING_APPROVAL",
+    "evidence": {
+      "change:0": {
+        "id": "CFG-021",
+        "repository": "infra/mesh",
+        "path": "destinationrules/ledger-service.yaml",
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+        "previous_value": "200",
+        "current_value": "20",
+        "commit_sha": "f3e8d21",
+        "author": "tanvir.ahmed@kolapata.example",
+        "committed_at": "2026-12-03T01:43:00+06:00",
+        "message": "EMERGENCY-1142: cap ledger upstream connections; ledger DB saturated by settlement batch",
+        "is_emergency": true,
+        "merged_at": "2026-12-03T01:43:30+06:00",
+        "synced_at": "2026-12-03T01:44:00+06:00"
+      },
+      "change:1": {
+        "id": "CFG-021b",
+        "repository": "infra/mesh",
+        "path": "destinationrules/ledger-service.yaml",
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+        "previous_value": "1024",
+        "current_value": "10",
+        "commit_sha": "f3e8d21",
+        "author": "tanvir.ahmed@kolapata.example",
+        "committed_at": "2026-12-03T01:43:00+06:00",
+        "message": "EMERGENCY-1142: cap ledger upstream connections; ledger DB saturated by settlement batch",
+        "is_emergency": true,
+        "merged_at": "2026-12-03T01:43:30+06:00",
+        "synced_at": "2026-12-03T01:44:00+06:00"
+      },
+      "metric:0": {
+        "id": "MET-F3",
+        "name": "envoy_cluster_upstream_rq_pending_overflow",
+        "labels": {
+          "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "workload": "payments-api"
+        },
+        "window_start": "2026-12-03T02:00:00+06:00",
+        "window_end": "2026-12-03T02:05:00+06:00",
+        "value": 4260
+      },
+      "span": {
+        "id": "SPN-F1",
+        "trace_id": "tr-f01",
+        "span_id": "spn-f1",
+        "parent_span_id": null,
+        "service": "payments-api",
+        "span_kind": "CLIENT",
+        "status_code": "ERROR",
+        "attributes": {
+          "http.response.status_code": 503,
+          "server.address": "ledger-service",
+          "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "response_flags": "UO"
+        }
+      },
+      "log": {
+        "id": "LOG-F1",
+        "timestamp": "2026-12-03T02:03:20+06:00",
+        "service": "payments-api",
+        "level": "warn",
+        "message": "{\"lib\":\"envoy-proxy\",\"msg\":\"upstream connect error or disconnect/reset before headers. reset reason: overflow\",\"upstream\":\"ledger-service\",\"code\":503}",
+        "trace_id": "tr-f01",
+        "response_flags": "UO",
+        "upstream_cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+        "request_id": "f-0001-7f3c",
+        "reporter": "source"
+      },
+      "impact": {
+        "errors": 4260,
+        "eligible": 30000,
+        "excluded": {
+          "canary-route": 0,
+          "mesh-local-rate-limit": 0,
+          "retried-attempt": 0
+        },
+        "objective": 0.999,
+        "error_rate": 0.142,
+        "burn_5m": 142.0,
+        "affected_routes": [
+          "/v1/payments/charge",
+          "/v1/payments/refund",
+          "/v1/payments/status"
+        ],
+        "without_each_exclusion": {
+          "canary-route": [
+            4260,
+            30000
+          ],
+          "mesh-local-rate-limit": [
+            4260,
+            30000
+          ],
+          "retried-attempt": [
+            4260,
+            30000
+          ]
+        },
+        "paging": "Undetermined: corrected fixture covers only five minutes.",
+        "shed_rate": 0.0,
+        "failed_attempt_rate": 0.142
+      },
+      "lifecycle": {
+        "state": "AWAITING_APPROVAL",
+        "executed": false
+      },
+      "approval_hold:0": {
+        "guard": "human_recency",
+        "reason": "Recent human change by tanvir.ahmed@kolapata.example, 22 minutes old.",
+        "active": true,
+        "principal": "tanvir.ahmed@kolapata.example",
+        "change_age_minutes": 22.0,
+        "commit": "f3e8d21"
+      },
+      "approval_hold:1": {
+        "guard": "emergency_change",
+        "reason": "Emergency change requires human approval.",
+        "active": true,
+        "principal": "tanvir.ahmed@kolapata.example",
+        "change_age_minutes": 22.0,
+        "commit": "f3e8d21"
+      }
+    },
+    "eligible": {
+      "rollback": true,
+      "load_shedding": false,
+      "manual_review": true
+    },
+    "approval_holds": [
+      {
+        "guard": "human_recency",
+        "reason": "Recent human change by tanvir.ahmed@kolapata.example, 22 minutes old."
+      },
+      {
+        "guard": "emergency_change",
+        "reason": "Emergency change requires human approval."
+      }
+    ]
+  },
+  "input_digest": "ed4bba3b4bd666eb43caf4607c9bf4cd4ffcb9f864103621651066c459c181ba",
+  "recorded_at": "2026-12-04T14:04:48.565535+00:00",
+  "status": "COMPLETE",
+  "model_calls": 1,
+  "model": "qwen2.5:0.5b",
+  "endpoint": "http://localhost:11434",
+  "tokens": {
+    "input": 1528,
+    "output": 232
+  },
+  "comparison": {
+    "recommendation": "rollback",
+    "options": [
+      {
+        "action": "rollback",
+        "rationale": "The emergency change requires human approval, which is not yet executed.",
+        "evidence_ids": [
+          "approval_hold:1",
+          "approval_hold:0"
+        ]
+      },
+      {
+        "action": "load_shedding",
+        "rationale": "Rolling back the changes will allow for a more controlled environment and avoid potential issues with the emergency change.",
+        "evidence_ids": [
+          "approval_hold:1",
+          "approval_hold:0"
+        ]
+      },
+      {
+        "action": "manual_review",
+        "rationale": "Manual review ensures that the changes are not executed until they have been thoroughly reviewed by a human.",
+        "evidence_ids": [
+          "approval_hold:1",
+          "approval_hold:0"
+        ]
+      }
+    ],
+    "uncertainty": "The emergency change requires human approval, and rolling back the changes will allow for a more controlled environment. However, manual review is necessary to ensure that the changes are not executed until they have been thoroughly vetted."
+  },
+  "duration_seconds": 18.537
+}

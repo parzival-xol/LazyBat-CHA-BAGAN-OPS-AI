@@ -19,6 +19,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+VARIANTS=tuple(sorted(path.stem for path in (FIXTURES/'advanced/variants').glob('*.json')))
+SCENARIOS=tuple('ABCDEFGHIJKLMNOPQR')+VARIANTS
 
 
 def load_scenario(sid: str, corrected: bool = False) -> dict:
