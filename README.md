@@ -1,87 +1,161 @@
 # CHA-BAGAN OPS AI
 
-**Agentic AI Incident Commander for a Service Mesh: AI Builders Hackathon 2026 Grand Finale challenge.**
+An AI-assisted incident commander for payment-service failures, built for the
+AI Builders Hackathon 2026. Kolapata Pay is the fictional payments company used
+to demonstrate the system.
 
-Primary track: **Agentic AI & Autonomous Systems** (domain: FinTech). Build window: 24 hours of development inside the 24-hour event.
+The current implementation is a local Python CLI. It measures customer impact,
+links failures to configuration evidence, compares recovery options, records
+human decisions, simulates remediation, verifies recovery and preserves an
+incident audit trail.
 
-Build a bounded AI agent that decides whether an SLO is actually burning, attributes the failure to a specific configuration change, proposes a safe recovery action, and refuses to act when a human or a second controller already owns the outcome, under human control and code-enforced guardrails.
+## Implemented workflows
 
-Collect → Observe → Correlate → Attribute → Decide → Remediate → Verify → Learn
+| Scenario | Demonstrated behavior |
+|---|---|
+| Corrected A | 4,260 failures / 30,000 requests, 142x five-minute burn, evidence-linked pool attribution and approval-held restoration |
+| Corrected B | Excluding 4,242 canary requests leaves 18 failures / 25,758 requests and approximately 0.7x burn |
+| Corrected F | Human-recency and emergency holds, approval or rejection, simulated rollback, verification and human closure |
+| Advanced M | Recorded rollback replay, persistent failures, separately approved load shedding, undo and fresh verification before closure |
 
-**Why the name:** in a Sylhet tea garden (*cha bagan*) the sardar runs the daily work, but the owner makes the big decisions. This challenge asks for the same thing: an AI agent that operates, inside guardrails, under human control.
+Recovery reasoning compares rollback, load shedding and manual review. The
+default rules adapter uses scenario-specific explanations and explicitly cites
+approval holds. An optional Ollama adapter validates structured output, allowed
+actions and evidence references. Invalid or unavailable responses are recorded
+for review with a rules fallback.
 
-The company in the challenge, Kolapata Pay Ltd., and every person, service and record in it are hypothetical.
+## Quick start
 
-## Start here
+Use Python 3.10 or newer. From the repository root:
 
-1. **Read the statement:** [`statement/CHA-BAGAN-OPS-AI-statement.pdf`](statement/CHA-BAGAN-OPS-AI-statement.pdf) (or the [`.docx`](statement/CHA-BAGAN-OPS-AI-statement.docx)).
-   - **Both parts are required.** Part I (Sections 1-16, Appendices A-D) and Part II (Sections 17-21). The complete build is **R1-R17** on scenarios **A-R**.
-   - Part II takes precedence where Part I calls R1-R6 the whole build.
-2. **Load a fixture:** `python starter/load_fixture.py A`
-   - See the workflow's shape: `python starter/demo.py A` (a demo, not a solution)
-3. **Follow "Your first hour"** in statement Section 4.6 and the [starter kit](starter/README.md).
-4. **Work in your own team repository.** The rules require a dedicated repository with commits made during the event. Copy `fixtures/` (or regenerate it) into your repository; do not open pull requests here.
+```bash
+python -m venv .venv
+```
 
-**Everything is free and runs on your own laptops** (statement Section 1: no organizer-hosted service, simulator or paid API is required): a local open-weight model or a provider's free tier, Docker, and open-source tools only. No paid service, cloud account or real cluster is needed. Python 3.10+ runs everything in `tools/` and `starter/` with the standard library only.
+Activate the environment in Git Bash:
+
+```bash
+source .venv/Scripts/activate
+```
+
+For PowerShell, use `./.venv/Scripts/Activate.ps1`. For Linux or macOS, use
+`source .venv/bin/activate`.
+
+```bash
+python -m pip install -r starter/requirements.txt
+python starter/scenario_a.py A
+python starter/scenario_a.py B
+python starter/scenario_a.py F
+python starter/scenario_a.py M
+```
+
+Each investigation prints JSON and saves a report with a report_id in its
+scenario-specific SQLite database. Reopen the latest F report with:
+
+```bash
+python starter/scenario_a.py F --show
+```
+
+Python and PyYAML are sufficient for the default workflow. Docker is needed for
+the optional monitoring stack, and an installed Ollama model is needed for
+model-backed reasoning.
+
+## Approval and simulated recovery
+
+This PowerShell example creates a new F report and records approval before
+executing a simulated rollback:
+
+```powershell
+$incident = python starter/scenario_a.py F | ConvertFrom-Json
+$reportId = $incident.report_id
+python starter/scenario_a.py F --analyze --report-id $reportId --actor "team-lead" --reason "Compare recovery options"
+python starter/scenario_a.py F --approve --report-id $reportId --actor "team-lead" --reason "Reviewed emergency change and database risk"
+python starter/scenario_a.py F --execute --report-id $reportId --actor "team-lead" --reason "Apply approved rollback in simulation"
+python starter/scenario_a.py F --show --report-id $reportId
+```
+
+The report enters AWAITING_VERIFICATION. Closure requires successful recovery
+verification and a separate human decision. History records actors, rationales,
+evidence, plan digests and state transitions. Repeated action execution produces
+no additional simulated effect.
+
+See the [workflow guide](starter/README.md) for rejection, observation files,
+Prometheus verification, M load shedding, undo, expiry and model configuration.
+
+## Technology
+
+| Component | Implementation |
+|---|---|
+| Incident logic and CLI | Python |
+| Persistence | SQLite |
+| Configuration | YAML with PyYAML |
+| Reasoning | Deterministic rules and optional Ollama HTTP adapter |
+| Recovery verification | Prometheus HTTP adapter |
+| Demo telemetry | Python synthetic metrics exporter |
+| Supplied monitoring stack | OpenTelemetry Collector, Prometheus, Loki, Tempo and Grafana |
+| Tests | Python unittest |
+| Local monitoring deployment | Docker Compose |
+
+Configuration templates live in [starter/config/](starter/config/).
+Monitoring startup instructions are in the [stack guide](stack/README.md) and
+the [workflow guide](starter/README.md).
+
+## Tests and CI
+
+Run the complete application suite from the repository root:
+
+```bash
+python -m unittest discover -s tests -p 'test_*.py'
+```
+
+The current suite contains 40 tests covering A/B/F/M, persistence, approvals,
+duplicate execution, load-shedding undo and expiry, verification, closure,
+reasoning and model-failure handling. Adapter tests use local HTTP test servers
+or controlled responses and run without Docker or Ollama.
+
+Validate the supplied fixture data separately:
+
+```bash
+python tools/check_fixtures.py
+python tests/check_cases.py
+```
+
+[GitHub Actions](.github/workflows/fixtures.yml) runs on pushes and pull requests.
+It installs the dependencies, runs the application tests, checks fixture
+consistency and verifies deterministic fixture regeneration.
 
 ## Repository layout
 
-| Path | What it is |
+| Path | Contents |
 |---|---|
-| `statement/` | The final problem statement: `.docx` and a rendered `.pdf` |
-| `fixtures/scenario-A…H.compact.json` | Part I fixtures in the shipped compact form (Appendix A.2); counts match Appendix A.3 |
-| `fixtures/corrected/` | A-H on the corrected readings of Section 17 (Part II uses these) |
-| `fixtures/advanced/scenario-I…Q.json` | Part II scenarios: 72 h of 1-minute counters, OTLP traces and logs, change events from all four sources |
-| `fixtures/advanced/variants/` | HTTP/2, ambient waypoint, missing stats, partial and full outlier ejection, latency queueing, three GitOps hazards, authorship ambiguity |
-| `fixtures/agentic/llm-faults.json` | Scenario R: faulty model outputs for your Reasoning fault adapter |
-| `tools/make_fixtures.py` | Generator for all fixtures; deterministic per `--seed` |
-| `tools/check_fixtures.py` | Checks every fixture against the statement |
-| `tools/replay_otlp.py` | Sends a scenario's or variant's traces and logs to an OpenTelemetry Collector (`--split` for the R7 fault) |
-| `tools/counters_to_openmetrics.py` | Converts 72 h counters to OpenMetrics for Prometheus backfill |
-| `starter/` | Fixture loader and configuration templates for SLOs (`slo.example.yaml`) and the agent (`agent.example.yaml`). A starting point, not a solution |
-| `stack/` | Free telemetry stack: Collector, Prometheus, Loki, Tempo, Grafana ([README](stack/README.md)) |
-| `stack/faults/` | R7 pipeline faults: second Collector replica, Collector outage script |
-| `stack/lb/` | R17 template: nginx in front of two platform API instances |
-| `diagrams/` | Editable Excalidraw sources and the render pipeline for Figures 8-11 ([README](diagrams/README.md)) |
-| `docs/FIXTURE_FORMAT.md` | Field-by-field description of every fixture |
-| `docs/API.md` | Suggested API for your platform, error handling, and model access (no organiser API is provided) |
-| `docs/SUBMISSION.md` | How to submit (team submission form) |
-| `examples/api/` | Worked request bodies from statement Section 12 |
-| `tests/` | Acceptance test cases for A-H (with corrected values) and I-R, and a checker |
-| `.env.example` | Placeholder settings for a model provider; copy to `.env`, never commit it |
+| starter/scenario_a.py | Shared CLI for A, B, F and M |
+| starter/scenario_m.py | M investigation and recorded-history verification |
+| starter/load_shedding.py | Follow-up planning, approval, simulation, undo and expiry |
+| starter/live_verification.py | Prometheus verification adapter |
+| starter/telemetry_demo.py | Synthetic telemetry exporter |
+| starter/reasoning.py | Evidence-linked rules and Ollama comparisons |
+| starter/config/ | SLO, safety and reasoning configuration |
+| tests/test_*.py | Application regression tests |
+| fixtures/ | Supplied baseline, corrected, advanced and model-fault data |
+| stack/ | Local monitoring services and infrastructure templates |
+| tools/ | Supplied fixture generation, validation and replay tools |
+| statement/ | Original hackathon statement |
+| docs/ | Fixture format, suggested API and submission instructions |
 
-## Requirements and the data for each
+Local incident databases, .env, generated observation data and the virtual
+environment are excluded from Git. A fresh clone creates its own demo reports.
 
-| Requirement | Data and tools in this repository |
-|---|---|
-| R1-R6 (Part I) | `fixtures/scenario-A…H` and `fixtures/corrected/` |
-| R7 Collect | `advanced/*.json` → `tools/replay_otlp.py`; faults in `stack/faults/` |
-| R8 Observe | 72 h counters (tiers, reset, gap, latency buckets, merchant `M-1007`, `/v1/payments/payout`); `variants/latency-queueing.json` |
-| R9 Correlate | OTLP traces and logs (trace IDs, mixed attribute names, a label mismatch, orphan CLIENT spans); the stack for LogQL and TraceQL |
-| R10 Attribute | `response_flags` × `reporter` counters; variants; change events from git, gitops, k8s_audit, feature_flag |
-| R11 Remediate | `variants/gitops-revert-conflict`, `gitops-sync-window`, `gitops-flux-slow`; scenario M |
-| R12 Verify | Scenario M (cause removed, symptom persists) |
-| R13, R14 | Your platform's own telemetry; calibration on A-H (answers are in the statement) and I-Q |
-| R15 Agent and human in the loop | Any scenario; `starter/config/agent.example.yaml` (autonomy levels, approvals, kill switch) |
-| R16 Guardrails | Scenario Q (`advanced/scenario-Q.json`, prompt injection) and R (`agentic/llm-faults.json`) |
-| R17 Load balancer | `stack/lb/nginx.conf` template |
+## Current scope and limitations
 
-Where Section 17 corrects a Part I number, the Part I fixture keeps the original value and adds an `errata` note; `fixtures/corrected/` holds the corrected version.
+This implementation covers a subset of the full R1-R17 challenge and builds on
+the organizer's starter material. Full requirements and corrected readings are
+in the [problem statement](statement/CHA-BAGAN-OPS-AI-statement.pdf).
 
-Judges may run `tools/make_fixtures.py` with another seed and rename identifiers. **Do not hard-code outcomes for record IDs.**
+Remediation and admission policies are report-local simulations. Healthy demo
+counters do not establish that a simulated policy caused recovery. Five-minute
+baseline fixtures cannot establish longer-window paging conditions.
 
-## Not in this repository
-
-- **A reference solution.** It is kept separate from the student material.
-- **Ground truth for calibration scoring.** It is held by the organisers. Because the generator is public, judges should use a fresh `--seed`.
-- **The official hackathon rulebook.** Section 15 of the statement gives the deliverables and submission procedure; the organisers' rulebook governs conduct and evaluation.
-
-## Verifying the repository
-
-```bash
-python tools/check_fixtures.py                              # every check should PASS
-python tests/check_cases.py                                 # test cases agree with the fixtures
-python tools/make_fixtures.py --out /tmp/regen && diff -r fixtures /tmp/regen   # reproducible
-```
-
-The same checks run in CI on every push (`.github/workflows/fixtures.yml`).
+A real Ollama run, the complete bounded agent loop, operator UI, Git-native
+remediation and the required deployment architecture remain unfinished.
+Load-shedding expiry is reconciled on subsequent CLI access. A background expiry
+worker and authenticated operator identities remain future work.
