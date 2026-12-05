@@ -508,6 +508,15 @@ class Application:
                 report.setdefault('escalations',[]).append(dict(reason=report.get('reason'),resumed_by=actor,role=role,rationale=reason,at=self.store.now()))
                 report['reason']=reason
                 lc.move(report,lc.PLANNING,actor,reason,escalation_reason=report['escalations'][-1]['reason'])
+                # An unexecuted, unrefused rollback plan goes straight back for a fresh approval;
+                # the approval clock restarts. Anything else stays in PLANNING for a human to choose.
+                if (report.get('proposal') and report.get('attribution') and not report.get('executed')
+                        and not report.get('refusal') and not report.get('git_saga') and not ladder.active(report)):
+                    report.pop('approval',None)
+                    report.pop('approval_requested_at',None)
+                    report['approval_required']=True
+                    lc.move(report,lc.AWAITING_APPROVAL,actor,'Resumed rollback plan requires fresh approval.',
+                            plan_digest=plan_digest(report))
             elif action=='reopen':
                 if report['state']!='RESOLVED':raise ValueError(f"Only a resolved incident can be reopened; it is {report['state']}.")
                 closure=(report.get('closures') or [{}])[-1]

@@ -146,6 +146,23 @@ class LifecycleApplicationTest(unittest.TestCase):
         self.assertEqual(resumed['escalations'][-1]['reason'], report['reason'])
         self.assertIn('incident_resumed', self.types(rid))
 
+    def test_resumed_rollback_after_approval_timeout_can_be_approved_again(self):
+        rid = self.app.create('F')['report_id']
+        with self.app.store.transaction() as db:
+            report = self.app.store.get(rid, db)
+            report['approval_requested_at'] = '2020-01-01T00:00:00+00:00'
+            self.app.store.save(db, report, 'test_timeout_injected')
+        self.app.work_once()
+        self.assertEqual(self.app.get(rid)['state'], 'ESCALATED')
+        resumed = self.app.command(rid, 'resume', self.payload(), 'resume')
+        self.assertEqual(resumed['state'], 'AWAITING_APPROVAL')
+        self.assertTrue(resumed['approval_required'])
+        self.assertNotEqual(resumed['approval_requested_at'], '2020-01-01T00:00:00+00:00')
+        self.assertEqual(self.app.get(rid)['state'], 'AWAITING_APPROVAL')
+        from scenario_a import plan_digest
+        approved = self.app.command(rid, 'approve', self.payload(expected_plan_digest=plan_digest(resumed)), 'approve')
+        self.assertEqual(approved['state'], 'EXECUTING')
+
     def test_reopen_preserves_closure_and_recurrence_links_new_incident(self):
         rid = self.app.create('F')['report_id']
         verifying = self.run_to_verifying(rid)
