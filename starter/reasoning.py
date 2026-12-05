@@ -178,9 +178,14 @@ def output_schema(data):
                                 evidence_ids=dict(type='array',minItems=1,items=dict(type='string',enum=list(data['evidence'])))))
     if holds:
         option['properties']['evidence_ids'].update(prefixItems=[dict(const=key) for key in holds],minItems=len(holds))
+    options = []
+    for action in ACTIONS:
+        entry = deepcopy(option)
+        entry['properties']['action'] = dict(const=action)
+        options.append(entry)
     return dict(type='object',additionalProperties=False,required=['recommendation','options','uncertainty'],
                 properties=dict(recommendation=dict(type='string',enum=[a for a in ACTIONS if data['eligible'][a]]),
-                                options=dict(type='array',minItems=3,maxItems=3,items=option),
+                                options=dict(type='array',minItems=len(options),maxItems=len(options),prefixItems=options),
                                 uncertainty=dict(type='string',maxLength=240)))
 
 
