@@ -134,7 +134,7 @@ def main():
     parser.add_argument('--host',default='127.0.0.1')
     parser.add_argument('--port',type=int,default=8001)
     parser.add_argument('--db',default=os.getenv('OPS_DATABASE','platform.sqlite3'))
-    parser.add_argument('--config',type=Path,default=os.getenv('OPS_CONFIG'))
+    parser.add_argument('--config',type=Path,default=os.getenv('OPS_CONFIG') or None)
     args=parser.parse_args()
     server=make_server(args.host,args.port,args.db,yaml.safe_load(Path(args.config).read_text()) if args.config else None)
     stop=Event()

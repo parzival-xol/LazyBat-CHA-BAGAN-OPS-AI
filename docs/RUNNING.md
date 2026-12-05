@@ -24,6 +24,32 @@ Tempo 3200 and Grafana 3000. Grafana's anonymous admin configuration is intended
 for this local stack. The current host mapping is 8088; port 8080 was blocked
 by this Windows environment, while nginx still listens on 8080 inside Docker.
 
+### Use the local model in the app
+
+The containers use the deterministic `rules` reasoning by default. To make the
+API and worker compare recovery options with Qwen, start the stack with
+`OPS_CONFIG` pointing at `starter/config/platform-ai.yaml`:
+
+```powershell
+$env:OPS_CONFIG = 'starter/config/platform-ai.yaml'
+docker compose -p stack -f stack/docker-compose.yml -f stack/docker-compose.platform.yml --profile ai up -d --build
+```
+
+Warm the model once before the demo, because a cold load can exceed the 60-second
+adapter limit (Ollama then keeps it loaded for 24 hours):
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:11434/api/generate -ContentType 'application/json' -Body '{"model":"qwen2.5:0.5b","prompt":"OK","stream":false}' | Out-Null
+```
+
+Incidents keep the config they were created with, so only incidents created after
+the switch use the model. Run the bounded agent on one; the report's `reasoning`
+block shows `adapter: llm`, the model, token counts and `COMPLETE`. If the model is
+slow or unavailable it shows `NEEDS_REVIEW` with the failure, and the agent falls
+back to the rules comparison. A model never approves or executes anything.
+Remove the variable (`Remove-Item Env:OPS_CONFIG`) and run the same `up` command
+to return to rules.
+
 The stack runs two API containers, a separate worker and a shared SQLite volume.
 If an API rebuild changes its container IP and nginx retains the old upstream,
 restart only the load balancer:

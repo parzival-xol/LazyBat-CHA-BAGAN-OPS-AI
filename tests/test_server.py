@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -7,11 +8,20 @@ from threading import Thread
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'starter'))
 
 
 class ServerTest(unittest.TestCase):
+    def test_empty_config_uses_server_defaults(self):
+        from server import main
+        with patch.dict(os.environ, OPS_CONFIG=''), patch.object(sys, 'argv', ['server.py']), \
+                patch('server.make_server', side_effect=KeyboardInterrupt) as start:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        self.assertIsNone(start.call_args.args[3])
+
     def test_http_workflow_health_and_validation(self):
         self.assertIsNotNone(importlib.util.find_spec('server'),'Operator HTTP interface is missing')
         from server import make_server
