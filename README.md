@@ -29,11 +29,15 @@ for implementation boundaries and measured versus simulated evidence.
 | Advanced M | Recorded rollback replay, persistent failures, separately approved load shedding, undo and fresh verification before closure |
 | Remaining A–R workflows | Shared impact/mechanism analysis, multi-window SLOs, controller/safety holds, query gaps and explicit abstention; [scenario evidence](docs/evidence/scenarios.json) and [tests](docs/REQUIREMENT_EVIDENCE.md) show individual outcomes |
 
+### AI approach
+
 Recovery reasoning compares rollback, load shedding and manual review. The
 default rules adapter uses evidence-supported explanations and explicitly cites
 approval holds. An optional Ollama adapter validates structured output, allowed
 actions and evidence references. Invalid or unavailable responses are recorded
-for review with a rules fallback.
+for review with a rules fallback. To run the Docker app with the local
+Qwen2.5 0.5B model, set `OPS_CONFIG=starter/config/platform-ai.yaml`; see
+[Use the local model in the app](docs/RUNNING.md#use-the-local-model-in-the-app).
 
 The submission was verified from an independent clean checkout. See the [clean-checkout verification](docs/evidence/submission-verification.json) and [judging audit](docs/JUDGING_VERIFICATION.md) for the tested workflow and remaining evidence limits.
 
@@ -124,27 +128,76 @@ simulation:
 - quarantine of a crash-looping replica (scenario E);
 - fall back from a failing canary (scenario B);
 - circuit break of amplifying retries (scenario D).
+
 Each incident also carries a recovery-ladder plan (least to most invasive) and a
-Section 3 severity label: SEV-1, SEV-2, SEV-3 or UNATTRIBUTED.
+Section 8 severity label: SEV-1, SEV-2, SEV-3 or UNATTRIBUTED, with the reason.
 
 ### Demo roles
 
-Roles are labels sent with each command, not authentication.
+Roles are labels sent with each command, not authentication. Anyone can pick
+any role; there is no login.
 
-| Role | May do |
-|---|---|
-| `operator` | Investigate, run the agent, execute an approved plan, record verification, recompute the indicator, edit plans and correct attribution |
-| `team-lead`, `service-owner` | Everything an operator may do, plus approve, reject, change autonomy controls, resume an escalated incident and reopen a resolved one |
+| Role (API / CLI `--role`) | Frontend role menu | May do |
+|---|---|---|
+| `viewer` | not in the menu (API and CLI only) | Read incidents, history and health. Every command is refused. |
+| `operator` | SRE / Operator | Create and investigate incidents, run the agent, execute an approved plan, record verification, recompute the indicator, edit plans and correct attribution |
+| `team-lead` | Team lead | Everything an operator may do, plus approve, reject, change autonomy controls and the kill switch, resume an escalated incident and reopen a resolved one |
+| `service-owner` | Service owner | The same rights as `team-lead` |
 
-### Resetting demo data
+The CLI defaults to `--role team-lead`. A suggested demo cast: `demo-operator`
+(operator) investigates and executes, `demo-lead` (team-lead) approves, rejects
+and closes. Every command also needs an actor name and a reason, which are
+recorded in the incident history.
 
-Each CLI scenario writes `scenario-<letter>.sqlite3` in the folder where you run
-it, unless you pass `--db`. To start again, delete those files (and any `--db`
-file you named). The Docker deployment keeps its database in the
-`platform-data` volume. To clear it, stop the stack and remove that volume:
-`docker compose -f stack/docker-compose.platform.yml down -v`. Fixture data in
-`fixtures/` is read-only and is never modified, so the next run starts from the
-same inputs.
+### Resetting and seeding demo data
+
+**Reset the CLI data.** Each CLI scenario writes `scenario-<name>.sqlite3` (for
+example `scenario-f.sqlite3`) in the folder where you run it, unless you pass
+`--db`. Delete those files, and any `--db` file you named, to start again:
+
+```bash
+rm -f scenario-*.sqlite3
+```
+
+**Reset the Docker deployment.** Incidents live in the `stack_platform-data`
+volume. Stop the stack, remove only that volume, and start again:
+
+```bash
+docker compose -p stack -f stack/docker-compose.yml -f stack/docker-compose.platform.yml down
+docker volume rm stack_platform-data
+docker compose -p stack -f stack/docker-compose.yml -f stack/docker-compose.platform.yml --profile ai up -d --build
+```
+
+Do not use `down -v` here: it also deletes `stack_ollama-data`, so the model
+would have to be downloaded again.
+
+**Seed demo incidents.** A fresh database is empty. Create the baseline
+incidents from the CLI:
+
+```bash
+for s in A B C D E F G H; do python starter/scenario_a.py $s > /dev/null; done
+```
+
+Or, against the running Docker stack:
+
+```bash
+for s in A B C D E F G H; do
+  curl -s -X POST http://127.0.0.1:8088/incidents -H 'Content-Type: application/json' -d "{\"scenario\":\"$s\"}" > /dev/null
+done
+```
+
+Use any name from `GET /scenarios` (A–R and the variants) in place of the letters.
+
+**Regenerate the fixtures.** The application reads `fixtures/`, which is never
+changed at runtime. The shipped data uses seed 20261203. To try another seed, as
+judges may, regenerate it in place, run the scenarios, then restore the shipped
+data:
+
+```bash
+python tools/make_fixtures.py --seed 7
+python tools/make_fixtures.py --seed 7 --verified-advanced
+git restore fixtures
+```
 
 ## Technology
 
@@ -217,14 +270,43 @@ consistency and verifies deterministic fixture regeneration.
 Local incident databases, .env, generated observation data and the virtual
 environment are excluded from Git. A fresh clone creates its own demo reports.
 
+## Credits and reused resources
+
+**Organizer material.** These come from the hackathon organizers' starter
+repository: the problem statement (`statement/`), the fixtures and their
+generator (`fixtures/`, `tools/make_fixtures.py`), the monitoring stack
+(`stack/docker-compose.yml` with the Collector, Prometheus, Loki, Tempo and
+Grafana configuration and fault injectors), and the starter skeleton
+(`starter/demo.py`, `starter/load_fixture.py` and the `starter/config/*.example.yaml`
+templates). The incident logic, operator UI and API, worker, platform compose
+files, tests and documentation are the team's own work, built on top of it.
+
+**Python packages.** [PyYAML](https://pyyaml.org/) (MIT). Everything else uses
+the Python standard library.
+
+**Frontend packages.** [React](https://react.dev/) and React DOM (MIT),
+[React Router](https://reactrouter.com/) (MIT), [Recharts](https://recharts.org/)
+(MIT), [lucide-react](https://lucide.dev/) icons (ISC), and for building:
+[Vite](https://vitejs.dev/) with its React plugin, [TypeScript](https://www.typescriptlang.org/),
+[Tailwind CSS](https://tailwindcss.com/), PostCSS and Autoprefixer (all MIT, TypeScript Apache-2.0).
+
+**Fonts and images.** The [Rubik](https://fonts.google.com/specimen/Rubik) font
+is loaded from Google Fonts (SIL Open Font License). The woven-grid background
+was generated with [Book of Shapes](https://bookofshapes.com/); its licence is in
+[FrontEnd/public/backgrounds/LICENSE.txt](FrontEnd/public/backgrounds/LICENSE.txt).
+
+**Container images and services.** nginx, Ollama, OpenTelemetry Collector
+(contrib), Prometheus, Grafana Loki, Grafana Tempo and Grafana, used as
+published images under their own licences. The optional local model is
+[Qwen2.5 0.5B](https://ollama.com/library/qwen2.5), pulled through Ollama.
+
+**Development tools.** Ruff for linting, GitHub Actions for CI. AI coding
+assistants were used during development; every change was reviewed and tested
+by the team.
+
 ## Current scope and limitations
 
-This implementation builds on the organizer's starter material (the problem
-statement, fixtures, the monitoring stack under `stack/` and the starter
-skeleton) and supplies local implementations/tests across R1–R17. Third-party
-software is used through its published packages and images: PyYAML, React, Vite,
-Tailwind CSS, Recharts, lucide-react, nginx, OpenTelemetry Collector,
-Prometheus, Loki, Tempo, Grafana and Ollama, each under its own licence. The [checklist](docs/REQUIREMENT_EVIDENCE.md)
+The [checklist](docs/REQUIREMENT_EVIDENCE.md)
 records evidence and limits per requirement; it is not production certification
 or organizer acceptance. Full requirements and corrected readings are
 in the [problem statement](statement/CHA-BAGAN-OPS-AI-statement.pdf).
@@ -241,7 +323,7 @@ the resilience proof are explicitly injected.
 
 [Real GitHub/Actions/Argo integration](docs/REAL_INTEGRATIONS.md) is now verified
 through a closed incident: hosted PR, successful exact-head CI, actual merge and
-controller sync, then13,258 real HTTP requests with zero errors over five minutes.
+controller sync, then 13,258 real HTTP requests with zero errors over five minutes.
 The explicit operator decision is recorded as an authenticated application-approval
 status, not a native PR review. Offline adapters remain for fixture tests.
 A synced rollback still requires a separately approved compensating Git change. Roles are local labels, not production IAM;
