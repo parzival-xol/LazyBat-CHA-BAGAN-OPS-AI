@@ -1,0 +1,11 @@
+# Docker stack config that switches the reasoning port to the local Ollama model.
+# Enable it with OPS_CONFIG=starter/config/platform-ai.yaml (see docs/RUNNING.md).
+# Incidents keep the config they were created with, so only new incidents use it.
+# The merge into the defaults is shallow: keep the whole reasoning block here.
+reasoning:
+  adapter: llm              # rules | llm | fault
+  llm:
+    provider: ollama
+    model: qwen2.5:0.5b
+    endpoint: http://ollama:11434
+    timeout_seconds: 60     # the adapter's maximum; a cold model load can take ~30s

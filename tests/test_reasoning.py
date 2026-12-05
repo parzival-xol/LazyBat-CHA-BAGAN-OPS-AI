@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"starter"))
 import yaml
 from scenario_a import DEFAULT_CONFIG, load_scenario, run, transition
-from reasoning import analyze, context, rules, validate
+from reasoning import analyze, context, output_schema, rules, validate
 from scenario_m import build
 from load_fixture import load_advanced
 from load_shedding import transition as follow
@@ -31,6 +31,12 @@ class ReasoningTest(unittest.TestCase):
         config["reasoning"]["adapter"] = "llm"
         config["reasoning"]["llm"]["model"] = "test-model"
         return config
+
+    def test_model_schema_requires_three_distinct_actions(self):
+        options = output_schema(context(self.report))['properties']['options']
+        self.assertEqual([item['properties']['action']['const'] for item in options['prefixItems']],
+                         ['rollback', 'load_shedding', 'manual_review'])
+        self.assertEqual((options['minItems'], options['maxItems']), (3, 3))
 
     def test_rules_cli_persists_comparison_without_approval(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -67,7 +73,8 @@ class ReasoningTest(unittest.TestCase):
             self.assertEqual(payload["model"], "test-model")
             self.assertFalse(payload["stream"])
             self.assertEqual(payload['format']['properties']['recommendation']['enum'],['rollback','manual_review'])
-            self.assertNotIn('invented',payload['format']['properties']['options']['items']['properties']['evidence_ids']['items']['enum'])
+        for option in payload['format']['properties']['options']['prefixItems']:
+            self.assertNotIn('invented', option['properties']['evidence_ids']['items']['enum'])
             self.assertEqual(request.full_url, "http://localhost:11434/api/chat")
         self.assertEqual(self.report["reasoning"]["status"], "COMPLETE")
         self.assertEqual(self.report["reasoning"]["tokens"]["output"], 12)
