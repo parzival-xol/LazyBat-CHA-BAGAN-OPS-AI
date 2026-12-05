@@ -6,9 +6,12 @@ import re
 from copy import deepcopy
 from datetime import datetime, timezone
 from contextlib import nullcontext
-from .impact import enrich
+from .impact import enrich, assign_severity
+from .ladder import build_plan
 from .advanced import investigate as investigate_advanced
 from .pipeline import Pipeline,StageResult
+from . import lifecycle as lc
+from .events import record
 
 def measure(data, config, service_id='payments-api'):
     service = config["services"][service_id]
@@ -82,7 +85,7 @@ def run(data, config, stage=None):
     stage=stage or (lambda name:nullcontext())
     if 'counters' in data:
         with stage('attribute'):
-            return investigate_advanced(data, config,stage)
+            return finalize(investigate_advanced(data, config,stage), config)
     def decision(value):
         report=decide(data,config,value['impact'],value['cause'])
         return StageResult(report,stop=True,reason=report['reason'])
@@ -92,7 +95,14 @@ def run(data, config, stage=None):
         ('decide',decision)],stage)
     result=pipeline.run(data)
     result.value['stages']=result.trajectory
-    return result.value
+    return finalize(result.value, config)
+
+
+def finalize(report, config):
+    """Severity from measured impact, then the ordered recovery ladder plan."""
+    assign_severity(report, config)
+    report['recovery_plan'] = build_plan(report)
+    return report
 
 
 def decide(data,config,impact,cause):
@@ -113,7 +123,7 @@ def decide(data,config,impact,cause):
                                          logs=canary_logs,
                                          routes=data["context"].get("active_canary_routes", []))
     if impact["burn_5m"] is not None and impact["burn_5m"] < 1:
-        report["state"] = "OBSERVED"
+        report["state"] = lc.DETECTED
         report["reason"] = "Eligible traffic is within the configured SLO in this five-minute window."
         return report
     if not cause:
@@ -208,7 +218,7 @@ def verify_recovery(report, observation, live=False):
 
 
 def transition(report, action, actor, reason, observation=None, live=False, fixture_history=False, fixture_verifier=None):
-    """Apply a human decision or an atomic, report-local simulated rollback."""
+    """Apply a human decision or an atomic, report-local simulated rollback through the lifecycle."""
     if action not in ('approve','reject','execute','verify','close'):
         raise ValueError('Unknown incident action.')
     if action=='execute' and report.get('refusal'):
@@ -217,43 +227,60 @@ def transition(report, action, actor, reason, observation=None, live=False, fixt
         raise ValueError("Supply a non-empty --actor and --reason.")
     if not report.get("proposal") or not report.get("attribution"):
         raise ValueError("This report has no rollback proposal.")
-    state = report["state"]
+    actor, reason = actor.strip(), reason.strip()
+    state = lc.current(report)
     if action in ("approve", "reject"):
-        if state != "AWAITING_APPROVAL":
+        if state != lc.AWAITING_APPROVAL:
             raise ValueError(f"Cannot {action} a report in {state}.")
-        report["state"] = "APPROVED" if action == "approve" else "REJECTED"
+        if report.get("executed"):
+            raise ValueError("The rollback was already executed; review the follow-up plan instead.")
         report["approval_required"] = False
         if action == "approve":
-            report["approval"] = dict(actor=actor.strip(), plan_digest=plan_digest(report))
+            report["approval"] = dict(actor=actor, plan_digest=plan_digest(report))
+            lc.move(report, lc.EXECUTING, actor, reason, plan_digest=plan_digest(report))
+        else:
+            report["rejection"] = dict(actor=actor, reason=reason, plan_digest=plan_digest(report))
+            record(report, "approval_rejected", actor, reason, plan_digest=plan_digest(report))
+            lc.move(report, lc.NEEDS_REVIEW, actor, "Plan rejected; a human must review the attribution or plan.")
     elif action in ("verify", "close"):
         if report.get("approval", {}).get("plan_digest") != plan_digest(report):
             raise ValueError("Plan changed after approval.")
         if action == "verify":
-            if state not in ("AWAITING_VERIFICATION", "READY_TO_CLOSE") or not report["executed"]:
+            if state not in (lc.VERIFYING, lc.PLANNING) or not report["executed"]:
                 raise ValueError("Verification requires an executed rollback.")
             if fixture_history:
                 if report.get("follow_up", {}).get("executed"):
                     raise ValueError("Fixture history predates load shedding. Supply fresh recovery observations.")
-                if report["scenario"] != "M":
-                    raise ValueError("Fixture-history verification is available for M.")
+                if not report.get("fixture_history"):
+                    raise ValueError("This report carries no recorded post-rollback history; supply fresh observations.")
                 report["verification"] = fixture_verifier(report)
                 report["verification"]["plan_digest"] = plan_digest(report)
                 report.setdefault("follow_up", deepcopy(report["verification"]["follow_up"]))
             else:
                 report["verification"] = verify_recovery(report, observation, live=live)
+            if state == lc.PLANNING:
+                lc.move(report, lc.VERIFYING, actor, "Re-observe the executed action with a newer window.")
+            verification = report["verification"]
             report["simulation"]["customer_recovery"] = (
-                "recovered" if report["verification"]["customer_recovered"] else "unhealthy")
-            report["state"] = "READY_TO_CLOSE" if report["verification"]["passed"] else "AWAITING_VERIFICATION"
+                "recovered" if verification["customer_recovered"] else "unhealthy")
+            report["recovery_verified"] = bool(verification["passed"])
+            if verification["passed"]:
+                record(report, "recovery_verified", actor, verification["reason"],
+                       burn_rate=verification.get("burn_rate"), objective=verification.get("objective"),
+                       window=(verification.get("observation") or {}).get("window"))
+            else:
+                lc.move(report, lc.PLANNING, actor, verification["reason"],
+                        cause_removed=verification.get("configuration_verified"),
+                        symptom_resolved=verification.get("customer_recovered"))
         else:
             verification = report.get("verification", {})
             if report.get("follow_up", {}).get("state") == "EXECUTED":
                 raise ValueError("Undo temporary load shedding and verify recovery before closure.")
-            if (state != "READY_TO_CLOSE" or not verification.get("passed")
+            if (state != lc.VERIFYING or not report.get("recovery_verified") or not verification.get("passed")
                     or verification.get('objective')!=report['impact']['objective']
                     or verification.get("plan_digest") != plan_digest(report)
                     or report["simulation"]["configuration"] != report["proposal"]):
                 raise ValueError("Closure requires successful post-rollback verification.")
-            report["state"] = "CLOSED"
             recovery=verification.get('observation',{})
             report['budget_consumption']=dict(
                 baseline_errors=report['impact'].get('errors'),baseline_eligible=report['impact'].get('eligible'),
@@ -261,8 +288,12 @@ def transition(report, action, actor, reason, observation=None, live=False, fixt
                 recovery_eligible=recovery.get('eligible'),recovery_window=recovery.get('window'),
                 objective=report['impact']['objective'],scope='Recorded disjoint baseline and recovery windows; intervening telemetry may be missing',
                 complete_30_day_window=False)
+            closure = dict(actor=actor, reason=reason, budget_consumption=deepcopy(report['budget_consumption']),
+                           verification_window=recovery.get('window'))
+            report.setdefault('closures', []).append(closure)
+            lc.move(report, lc.RESOLVED, actor, reason, closure=closure)
     else:
-        if state not in ("APPROVED", "AWAITING_VERIFICATION"):
+        if state not in (lc.EXECUTING, lc.VERIFYING):
             raise ValueError(f"Execution requires approval. Current state: {state}.")
         if report["approval"]["plan_digest"] != plan_digest(report):
             raise ValueError("Plan changed after approval. Execution refused.")
@@ -271,7 +302,7 @@ def transition(report, action, actor, reason, observation=None, live=False, fixt
         restored = {r["field"]: r["previous_value"] for r in changes}
         if report["proposal"] != restored:
             raise ValueError("Proposal must restore the attributed fields to their previous values.")
-        if state == "AWAITING_VERIFICATION":
+        if state == lc.VERIFYING:
             if report["simulation"]["configuration"] != restored:
                 raise ValueError("Simulated configuration differs from the completed rollback.")
             return report
@@ -280,15 +311,19 @@ def transition(report, action, actor, reason, observation=None, live=False, fixt
             raise ValueError("Simulated configuration changed. Rollback precondition failed.")
         report["simulation"] = dict(mode="report-local", before=before, configuration=restored,
                                     configuration_verified=True, customer_recovery="unverified")
-        report["state"] = "AWAITING_VERIFICATION"
         report["executed"] = True
-    report["reason"] = reason.strip()
+        report["recovery_verified"] = False
+        target = changes[0]["object_kind"]+"/"+changes[0]["object_name"] if changes and changes[0].get("object_kind") else None
+        record(report, "action_executed", actor, reason, before=before, after=restored,
+               action="roll_back", target=target, ladder_level="roll_back", plan_digest=plan_digest(report))
+        lc.move(report, lc.VERIFYING, actor, "Rollback applied in simulation; waiting for the indicator to recover.")
+    report["reason"] = reason
     report.setdefault("audit_trail", []).append(dict(
         event={"approve": "human_approved", "reject": "human_rejected",
                "execute": "simulated_rollback_executed",
                "verify": "post_rollback_verified", "close": "human_closed"}[action],
-        recorded_at=datetime.now(timezone.utc).isoformat(), actor=actor.strip(),
-        rationale=reason.strip(), report_id=report["report_id"],
+        recorded_at=datetime.now(timezone.utc).isoformat(), actor=actor,
+        rationale=reason, report_id=report["report_id"],
         commit=report["attribution"]["commit"], proposal=report["proposal"],
         plan_digest=plan_digest(report), previous_state=state, state=report["state"],
         executed=report["executed"]))

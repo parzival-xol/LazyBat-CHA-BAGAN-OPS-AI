@@ -8,14 +8,23 @@ export interface Report {
   mechanism?: string;
   reason?: string;
   severity?: string;
+  severity_reason?: string;
+  recovery_verified?: boolean;
+  lifecycle?: {status: string; transitions: {from_status: string; to_status: string; actor: string; reason: string; extension?: string | null}[]};
+  recovery_plan?: {order: string; actions: {order: number; ladder_level: string; action: string; target: string; idempotency_class: string; reversibility: string; requires_approval: boolean; approval_reason?: string | null; autonomy_required: string; reason: string; executable?: boolean}[]};
+  ladder_execution?: {status: string; digest: string; attempt: number; step: {order: number; ladder_level: string; action: string; target: string}};
   reasoning?: {
     adapter: string; status: string; model?: string; failure?: string; fallback?: string;
     input?: {approval_holds?: {guard: string; reason: string}[]; evidence: Record<string, unknown>};
     comparison: {recommendation: string; uncertainty: string; options: {action: string; rationale: string; evidence_ids: string[]}[]};
   };
   proposal?: Record<string, unknown>;
-  impact?: { canary_health?: {success_rate: number | null; successful_requests: number | null; requests: number | null}; shed_rate?: number | null; shed_requests?: number; observed_requests?: number; error_rate?: number | null; burn_5m?: number | null; objective?: number; reason?: string };
+  impact?: { canary_health?: {success_rate: number | null; successful_requests: number | null; requests: number | null; present?: boolean; reason?: string}; proxy?: {window: string; burn_5m: number; error_rate: number; source: string; scope: string}; shed_present?: boolean; shed_reason?: string; shed_rate?: number | null; shed_requests?: number; observed_requests?: number; error_rate?: number | null; burn_5m?: number | null; objective?: number; reason?: string };
   [key: string]: unknown;
+}
+/** Display an ISO timestamp in Bangladesh Standard Time (UTC+6), whatever the browser's zone. */
+export function bst(value: string | number | Date): string {
+  return new Date(value).toLocaleString('en-GB', {timeZone: 'Asia/Dhaka', hour12: false}) + ' BST';
 }
 export interface Identity { actor: string; role: string; reason: string }
 export interface Controls {level: string; kill_switch: boolean; takeover?: boolean}
@@ -45,9 +54,11 @@ export function command(base: string, id: number, action: string, identity: Iden
 export function headline(report: Report) {
   const rate = report.impact?.error_rate;
   const burn = report.impact?.burn_5m;
+  const proxy = report.impact?.proxy;
   return {
-    sli: typeof rate === 'number' ? `${((1-rate)*100).toFixed(2)}%` : 'Unknown',
-    burn: typeof burn === 'number' ? `${burn.toFixed(1)}x` : 'Unknown',
+    sli: typeof rate === 'number' ? `${((1-rate)*100).toFixed(2)}%` : proxy ? `${((1-proxy.error_rate)*100).toFixed(2)}% (proxy)` : 'Unknown',
+    burn: typeof burn === 'number' ? `${burn.toFixed(1)}x` : proxy ? `${proxy.burn_5m.toFixed(1)}x (proxy)` : 'Unknown',
+    proxy: typeof rate !== 'number' && proxy ? `${proxy.scope} Source: ${proxy.source}.` : undefined,
   };
 }
 

@@ -7,7 +7,6 @@ import sys
 import tempfile
 from threading import Thread
 import time
-from urllib.error import HTTPError
 import uuid
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'starter'))
@@ -41,7 +40,7 @@ def check(endpoint='http://127.0.0.1:8088'):
             assert len(trajectory)>=5,'Model agent did not reach its reasoning stage'
             for name in ('stack-worker-1','stack-otel-collector-1','stack-ollama-1'):
                 subprocess.run(['docker','kill',name],check=True,capture_output=True);stopped.append(name)
-            queued=request(endpoint,f'/incidents/{rid}/execute',payload,token+'-execute')
+            request(endpoint,f'/incidents/{rid}/execute',payload,token+'-execute')
             assert not request(endpoint,f'/incidents/{rid}')['executed']
             observation=dict(observation_id=token+'-fire',observed_at=datetime.now(timezone.utc).isoformat(),
                 source='controlled-resilience-injection',injected=True,evidence=['Injected paired burn and controller reversion; worker and Collector actually stopped'],

@@ -55,6 +55,28 @@ def load_variant(name: str) -> dict:
     return json.loads((FIXTURES / "advanced" / "variants" / f"{name}.json").read_text(encoding="utf-8"))
 
 
+# Scenario ids that replay another fixture through a different port. Scenario R is the
+# faulty-model case: the organizer's fault outputs reference scenario A, so R replays A's
+# telemetry with the Reasoning port switched to the fault adapter.
+SOURCES = {'R': dict(fixture='A', reasoning='fault',
+                     faults=str(FIXTURES / 'agentic' / 'llm-faults.json'))}
+
+
+def load_source(scenario: str) -> tuple[dict, dict]:
+    """Resolve a scenario id to its telemetry and any port overrides it declares."""
+    if scenario not in SCENARIOS:
+        raise ValueError('Unknown scenario.')
+    source = dict(SOURCES.get(scenario, {}))
+    fixture = source.get('fixture', scenario)
+    if fixture in VARIANTS:
+        data = load_variant(fixture)
+    elif len(fixture) == 1 and fixture <= 'H':
+        data = load_scenario(fixture, corrected=True)
+    else:
+        data = load_advanced(fixture)
+    return data, source
+
+
 if __name__ == "__main__":
     arg = sys.argv[1] if len(sys.argv) > 1 else "A"
     if arg.startswith(("advanced/", "variants/")):

@@ -34,8 +34,9 @@ def context(report):
             reason=verification["reason"], window=observation["window"], mode=observation["mode"],
             counters=observation.get("counters", []))
     evidence["impact"] = report["impact"]
-    evidence["lifecycle"] = dict(state=report["state"], executed=report["executed"])
-    open_incident = report["state"] not in ("CLOSED", "REJECTED", "OBSERVED")
+    rejected = report["state"] == "NEEDS_REVIEW" and bool(report.get("rejection"))
+    evidence["lifecycle"] = dict(state=report["state"], executed=report["executed"], rejected=rejected)
+    open_incident = report["state"] not in ("RESOLVED", "DETECTED") and not rejected
     hold_event = next((e for e in report.get("audit_trail", []) if e.get("guards")), {})
     holds = hold_event.get("guards", [])
     active_holds = holds if report["state"] == "AWAITING_APPROVAL" and not report.get("approval") else []
@@ -65,7 +66,9 @@ def rules(data):
     changes = [key for key in evidence if key.startswith("change:")]
     holds = [key for key in evidence if key.startswith("approval_hold:") and evidence[key]["active"]]
     follow = evidence.get("follow_up")
-    closed = state in ("CLOSED", "REJECTED", "OBSERVED")
+    closed = state in ("RESOLVED", "DETECTED") or lifecycle.get("rejected")
+    if lifecycle.get("rejected"):
+        state = "REJECTED (plan rejected; awaiting review)"
     recommendation = ("load_shedding" if eligible["load_shedding"] else
                       "rollback" if eligible["rollback"] and not data["approval_holds"] else "manual_review")
     rollback_refs = ["lifecycle"] + changes

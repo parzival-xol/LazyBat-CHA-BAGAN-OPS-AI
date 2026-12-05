@@ -173,13 +173,13 @@ class ApplicationTest(unittest.TestCase):
         from application import Application
         app=Application(self.path,dict(remediation=dict(adapter='git_pr',repository=str(repo))))
         rid=app.create('A')['report_id']
-        planned=app.command(rid,'plan-git',dict(self.payload(),field='trafficPolicy.connectionPool.tcp.maxConnections'),'plan')
+        app.command(rid,'plan-git',dict(self.payload(),field='trafficPolicy.connectionPool.tcp.maxConnections'),'plan')
         app.command(rid,'open-pr',self.payload(),'open')
         app.work_once()
         saga=app.get(rid)['git_saga']
         self.assertEqual(saga['status'],'AWAITING_APPROVAL')
         self.assertTrue(Path(saga['pr']).exists())
-        approved=app.command(rid,'git-event',dict(self.payload(),event='approve',plan_digest=saga['plan_digest']),'approval')['git_saga']
+        app.command(rid,'git-event',dict(self.payload(),event='approve',plan_digest=saga['plan_digest']),'approval')
         with self.assertRaises(ValueError):
             app.command(rid,'git-event',dict(self.payload(),event='ci_pass',revision='wrong'),'bad-ci')
         app.command(rid,'git-event',dict(self.payload(),event='ci_pass',revision=saga['revision']),'ci')
@@ -219,7 +219,7 @@ class ApplicationTest(unittest.TestCase):
         previous=[e for e in app.store.history(rid) if e['kind']=='git_verify']
         self.assertEqual(len(previous),2)
         self.assertEqual(previous[0]['snapshot']['git_verification'],original_verification)
-        self.assertEqual(app.command(rid,'close',self.payload(),'close')['state'],'CLOSED')
+        self.assertEqual(app.command(rid,'close',self.payload(),'close')['state'],'RESOLVED')
         self.assertEqual(subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD']),before)
         self.assertIn('maxConnections: 20',manifest.read_text())
 
@@ -288,7 +288,7 @@ class ApplicationTest(unittest.TestCase):
         observation=json.loads((Path(__file__).resolve().parents[1]/'starter/post-rollback.example.json').read_text())
         observation.update(report_id=rid,errors=150)
         app.command(rid,'verify',dict(self.payload(),observation=observation),'verify')
-        report=app.command(rid,'recompute',dict(self.payload(),objective=.999),'tighten')
+        app.command(rid,'recompute',dict(self.payload(),objective=.999),'tighten')
         with self.assertRaises(ValueError):app.command(rid,'close',self.payload(),'close')
 
     def test_operator_approval_resumes_without_repeating_entire_investigation(self):

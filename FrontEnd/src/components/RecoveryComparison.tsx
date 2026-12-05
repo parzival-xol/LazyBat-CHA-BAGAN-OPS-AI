@@ -1,5 +1,5 @@
 import { Badge, Panel } from './ui';
-import type { Report } from '../live';
+import { bst, type Report } from '../live';
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -53,7 +53,7 @@ export function RecoveryComparison({report, history}: {
           {messages.map(m => <p key={m} className="border-l-2 border-warn pl-2 text-muted">Change author’s explanation · {m}</p>)}
         </div>
       </div>
-      {timeline.length > 0 && <div><h3 className="font-medium">Approval history</h3><ol className="mt-1 flex flex-wrap gap-x-5 gap-y-1">{timeline.map((e,i) => <li key={i}>{e.label} · <time dateTime={e.at}>{new Date(e.at).toLocaleTimeString()}</time></li>)}</ol></div>}
+      {timeline.length > 0 && <div><h3 className="font-medium">Approval history</h3><ol className="mt-1 flex flex-wrap gap-x-5 gap-y-1">{timeline.map((e,i) => <li key={i}>{e.label} · <time dateTime={e.at}>{bst(e.at)}</time></li>)}</ol></div>}
       <details><summary className="cursor-pointer font-medium">Read the exact reasoning and cited evidence</summary>
         {comparison.options.map(option => <div key={option.action} className="mt-3">
           <h4 className="font-medium">{option.action.replace(/_/g,' ')}</h4><p>{option.rationale}</p>

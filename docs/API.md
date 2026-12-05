@@ -39,6 +39,19 @@ If the model is unavailable, preserve the input, show the processing failure and
 | GET | `/revisions` | Configuration revisions for a repository path, with author and message |
 | GET | `/history/{entity_id}` | Decision history for an incident, plan or action |
 
+### Implemented lifecycle and history endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/lifecycle` | The Section 9 status set, allowed transitions, extensions and their reasons |
+| GET | `/history/{id}`, `/incidents/{id}/events` | Typed domain events for an incident (Section 9 names plus status_changed, refusals and replays) |
+| GET | `/incidents/{id}/lifecycle` | Current status, status rebuilt from events, consistency, allowed next statuses and transitions |
+| POST | `/incidents/{id}/resume` | Lead only: ESCALATED → PLANNING |
+| POST | `/incidents/{id}/reopen` | Lead only: RESOLVED → ATTRIBUTING; the closure record is kept |
+| POST | `/incidents/{id}/plan-step` | `order` of a ladder step; operator. Executable non-rollback steps (quarantine, fall back, circuit break) go to AWAITING_APPROVAL |
+| POST | `/incidents/{id}/undo-step` | Compensate an executed ladder step and return to PLANNING |
+| POST | `/incidents/{id}/recompute` | `objective`, `window_days` (1–90) and `exclusions` (rule id → enabled) on the stored observation |
+
 AI processing may be synchronous or asynchronous. If asynchronous, keep the stored observation visible while processing; polling is sufficient.
 
 ## Errors (statement Section 12)

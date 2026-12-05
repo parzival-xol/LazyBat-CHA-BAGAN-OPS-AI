@@ -96,14 +96,15 @@ class LiveVerificationTest(unittest.TestCase):
             result = subprocess.run(cmd+["--verify", "--prometheus", self.endpoint], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             report = json.loads(result.stdout)
-            self.assertEqual(report["state"], "READY_TO_CLOSE")
+            self.assertEqual(report["state"], "VERIFYING")
+            self.assertTrue(report["recovery_verified"])
             self.assertAlmostEqual(report["verification"]["burn_rate"], 0.6)
             observation = report["verification"]["observation"]
             self.assertEqual(observation["mode"], "live-prometheus")
             self.assertEqual(len(observation["telemetry"]["evidence"]), 6)
             closed = subprocess.run(cmd+["--close"], capture_output=True, text=True)
             self.assertEqual(closed.returncode, 0, closed.stderr)
-            self.assertEqual(json.loads(closed.stdout)["state"], "CLOSED")
+            self.assertEqual(json.loads(closed.stdout)["state"], "RESOLVED")
 
     def test_missing_stale_gapped_and_nonfinite_data_are_refused(self):
         for fault in ("missing", "stale", "gap", "nan"):
@@ -116,7 +117,7 @@ class LiveVerificationTest(unittest.TestCase):
         self.fault = "unhealthy"
         observation = collect(self.report, self.endpoint)
         transition(self.report, "verify", "operator", "check", observation, live=True)
-        self.assertEqual(self.report["state"], "AWAITING_VERIFICATION")
+        self.assertEqual(self.report["state"], "PLANNING")
         with self.assertRaises(ValueError):
             transition(self.report, "close", "operator", "close")
 

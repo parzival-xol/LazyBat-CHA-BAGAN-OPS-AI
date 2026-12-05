@@ -1,0 +1,18 @@
+# Lint configuration. CI runs `ruff check .`.
+target-version = "py312"
+line-length = 200
+extend-exclude = ["fixtures", "FrontEnd", "stack", "statement", "examples"]
+
+[lint]
+# Pyflakes (unused or undefined names, unused variables) and syntax errors.
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# Compatibility shims re-export the pure core under their historical import paths.
+"starter/advanced.py" = ["F403"]
+"starter/agent.py" = ["F403"]
+"starter/impact.py" = ["F403"]
+"starter/load_shedding.py" = ["F403"]
+"starter/slo.py" = ["F403"]
+# Historical CLI facade: tests and tools import these names from scenario_a.
+"starter/scenario_a.py" = ["F401"]

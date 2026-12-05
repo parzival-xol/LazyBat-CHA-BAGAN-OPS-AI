@@ -5,6 +5,7 @@ import time
 
 from adapters import build_adapters, correlate
 from core.agent import Tool, digest, run,BudgetExceeded
+from core import lifecycle
 from reasoning import context
 from store import LeaseLost
 from observations import expression,count
@@ -103,7 +104,7 @@ def investigate(app, incident_id, data, config, payload, previous=None, job_key=
             fence(db)
             current=app.store.get(incident_id,db)
             current['operator_question']=args['question']
-            if current['state'] not in ('CLOSED','REJECTED','APPROVED','AWAITING_VERIFICATION'):current['state']='NEEDS_REVIEW'
+            lifecycle.to_review(current,'agent',args['question'])
             app.store.save(db,current,'operator_question_requested')
         return dict(question=args['question'],requires_operator=True)
     def changes(args):
@@ -123,13 +124,13 @@ def investigate(app, incident_id, data, config, payload, previous=None, job_key=
         return dict(report_id=incident_id,dispatch=queued['dispatch'])
     def refresh(args):
         if args['target'] not in app.config['services']:raise ValueError('Unknown service scope for refresh.')
-        refreshed=app.command(incident_id,'safe-refresh',dict(payload,target=args['target'],dry_run=args['dry_run'],
+        app.command(incident_id,'safe-refresh',dict(payload,target=args['target'],dry_run=args['dry_run'],
             snapshot=queried.get('metrics',{}),_lease=lease),args['idempotency_key'])
         return dict(refreshed=not args['dry_run'],effect_key=args['idempotency_key'],scope='Diagnostic context only')
     def guard(args,controls):
         current=app.get(incident_id)
         if current.get('refusal') or current.get('agent_review_required') or (current.get('operator_corrections') and not current.get('operator_corrections_reviewed')):return 'Safety chain requires operator review.'
-        if current.get('approval_required') or current.get('state') not in ('APPROVED','AWAITING_VERIFICATION'):
+        if current.get('approval_required') or current.get('state') not in ('EXECUTING','VERIFYING'):
             return 'Exact restoration requires human approval.'
         return None
     tools={
@@ -151,7 +152,7 @@ def investigate(app, incident_id, data, config, payload, previous=None, job_key=
                     controls['takeover']=True
         # A saved approval covers precisely this rollback; never a different tool or target.
         current=app.get(incident_id)
-        if current['state'] in ('CLOSED','REJECTED','ESCALATED'):controls['takeover']=True
+        if current['state'] in ('RESOLVED','ESCALATED') or current.get('rejection') and current['state']=='NEEDS_REVIEW':controls['takeover']=True
         target=(current.get('attribution') or {}).get('changes',[{}])[0].get('object_name')
         args=dict(target=target,dry_run=False,idempotency_key=f'agent:{incident_id}:rollback')
         if current.get('approval'):

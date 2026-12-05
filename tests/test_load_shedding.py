@@ -55,7 +55,8 @@ class LoadSheddingTest(unittest.TestCase):
             undone = invoke("--undo")
             self.assertEqual(undone["simulation"]["admission_policy"], {"enabled": False})
             self.assertEqual(undone["follow_up"]["state"], "UNDONE")
-            self.assertEqual(undone["state"], "AWAITING_VERIFICATION")
+            self.assertEqual(undone["state"], "VERIFYING")
+            self.assertFalse(undone["recovery_verified"])
             self.assertEqual(undone["audit_trail"][-1]["actor"], "operator")
             self.assertEqual(undone, invoke("--show"))
             invoke("--close", success=False)
@@ -100,7 +101,8 @@ class LoadSheddingTest(unittest.TestCase):
                            window=dict(start="2026-12-03T02:04:00+06:00",
                                        end="2026-12-03T02:09:00+06:00"))
         transition(self.report, "verify", "operator", "healthy synthetic observation", observation)
-        self.assertEqual(self.report["state"], "READY_TO_CLOSE")
+        self.assertEqual(self.report["state"], "VERIFYING")
+        self.assertTrue(self.report["recovery_verified"])
         with self.assertRaises(ValueError):
             transition(self.report, "close", "operator", "close while policy active")
         follow(self.report, "undo", "operator", "restore policy")
@@ -112,7 +114,7 @@ class LoadSheddingTest(unittest.TestCase):
                                      end="2026-12-03T02:14:00+06:00")
         transition(self.report, "verify", "operator", "fresh synthetic observation", observation)
         transition(self.report, "close", "operator", "reviewed")
-        self.assertEqual(self.report["state"], "CLOSED")
+        self.assertEqual(self.report["state"], "RESOLVED")
 
 
 if __name__ == "__main__":

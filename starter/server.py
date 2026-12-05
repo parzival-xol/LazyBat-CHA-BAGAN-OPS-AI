@@ -78,6 +78,17 @@ def make_server(host,port,database,config=None):
                     name={'/':'operator.html','/operator.js':'operator.js','/operator.css':'operator.css'}[self.path]
                     kind={'/':'text/html','/operator.js':'application/javascript','/operator.css':'text/css'}[self.path]
                     return self.respond(200,(Path(__file__).parent/'web'/name).read_text(encoding='utf-8'),kind)
+                if self.path=='/lifecycle':
+                    from core.lifecycle import describe
+                    return self.respond(200,describe())
+                entity=re.fullmatch(r'/history/(\d+)',self.path)
+                if entity:
+                    rid=int(entity[1]);app.get(rid)
+                    return self.respond(200,app.store.domain_history(rid))
+                match=re.fullmatch(r'/incidents/(\d+)/(events|lifecycle)',self.path)
+                if match:
+                    rid=int(match[1]);app.get(rid)
+                    return self.respond(200,app.store.domain_history(rid) if match[2]=='events' else app.store.lifecycle_view(rid))
                 match=re.fullmatch(r'/incidents/(\d+)(?:/(history|controls|replay|review|effects))?',self.path)
                 if match:
                     rid=int(match[1]);mode=match[2]

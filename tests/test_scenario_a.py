@@ -47,7 +47,7 @@ class CorrectedBTest(unittest.TestCase):
         self.assertEqual(impact["excluded"]["canary-route"], 4242)
         self.assertAlmostEqual(impact["burn_5m"], 0.698812)
         self.assertEqual(impact["without_each_exclusion"]["canary-route"], [4260, 30000])
-        self.assertEqual(report["state"], "OBSERVED")
+        self.assertEqual(report["state"], "DETECTED")
         self.assertTrue(report["canary_evidence"]["metrics"])
         self.assertTrue(report["canary_evidence"]["spans"])
         self.assertFalse(report["executed"])
@@ -124,13 +124,13 @@ class HumanWorkflowTest(unittest.TestCase):
 
     def test_approve_execute_and_concurrent_repeat(self):
         approved = self.decision("--approve")
-        self.assertEqual(approved["state"], "APPROVED")
+        self.assertEqual(approved["state"], "EXECUTING")
         self.assertFalse(approved["executed"])
         with ThreadPoolExecutor(max_workers=2) as pool:
             reports = list(pool.map(lambda _: self.decision("--execute"), range(2)))
         self.assertEqual(reports[0], reports[1])
         executed = self.invoke("--show", *self.target)
-        self.assertEqual(executed["state"], "AWAITING_VERIFICATION")
+        self.assertEqual(executed["state"], "VERIFYING")
         self.assertTrue(executed["executed"])
         simulation = executed["simulation"]
         self.assertEqual(set(simulation["before"].values()), {"20", "10"})
@@ -144,7 +144,8 @@ class HumanWorkflowTest(unittest.TestCase):
     def test_execution_requires_approval_and_rejection_is_terminal(self):
         self.decision("--execute", success=False)
         rejected = self.decision("--reject")
-        self.assertEqual(rejected["state"], "REJECTED")
+        self.assertEqual(rejected["state"], "NEEDS_REVIEW")
+        self.assertEqual(rejected["rejection"]["actor"], "operator@example.test")
         self.assertFalse(rejected["executed"])
         self.decision("--execute", success=False)
         self.decision("--approve", success=False)
@@ -201,12 +202,13 @@ class HumanWorkflowTest(unittest.TestCase):
         self.decision("--execute")
         self.decision("--close", success=False)
         verified = self.verification()
-        self.assertEqual(verified["state"], "READY_TO_CLOSE")
+        self.assertEqual(verified["state"], "VERIFYING")
+        self.assertTrue(verified["recovery_verified"])
         self.assertAlmostEqual(verified["verification"]["burn_rate"], 0.6)
         self.assertTrue(verified["verification"]["configuration_verified"])
         self.assertEqual(verified["audit_trail"][-1]["verification"], verified["verification"])
         closed = self.decision("--close")
-        self.assertEqual(closed["state"], "CLOSED")
+        self.assertEqual(closed["state"], "RESOLVED")
         self.assertEqual(closed['budget_consumption']['baseline_errors'],4260)
         self.assertEqual(closed['budget_consumption']['recovery_errors'],18)
         self.assertEqual(closed["audit_trail"][-1]["event"], "human_closed")
@@ -218,13 +220,14 @@ class HumanWorkflowTest(unittest.TestCase):
         self.decision("--approve")
         self.decision("--execute")
         failed = self.verification(errors=4260)
-        self.assertEqual(failed["state"], "AWAITING_VERIFICATION")
+        self.assertEqual(failed["state"], "PLANNING")
         self.assertEqual(failed["verification"]["reason"], "Cause removed, symptom persists.")
         self.decision("--close", success=False)
         self.verification(success=False)  # A reused window cannot supersede the latest observation.
         recovered = self.verification(window={"start": "2026-12-03T02:10:00+06:00",
                                                "end": "2026-12-03T02:15:00+06:00"})
-        self.assertEqual(recovered["state"], "READY_TO_CLOSE")
+        self.assertEqual(recovered["state"], "VERIFYING")
+        self.assertTrue(recovered["recovery_verified"])
         self.assertEqual(len([e for e in recovered["audit_trail"] if e["event"] == "post_rollback_verified"]), 2)
 
     def test_invalid_evidence_leaves_report_unchanged(self):
@@ -251,7 +254,7 @@ class HumanWorkflowTest(unittest.TestCase):
                                    "end": "2026-12-03T02:15:00+06:00"})
         degraded = self.verification(errors=4260, window={"start": "2026-12-03T02:15:00+06:00",
                                                          "end": "2026-12-03T02:20:00+06:00"})
-        self.assertEqual(degraded["state"], "AWAITING_VERIFICATION")
+        self.assertEqual(degraded["state"], "PLANNING")
         self.decision("--close", success=False)
 
 

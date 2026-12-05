@@ -133,7 +133,7 @@ class HostedContracts(unittest.TestCase):
             self.assertEqual(saga['provider']['pr_number'],3)
             app.command(rid,'observe-git',dict(payload,expected_git_plan_digest=saga['plan_digest']),'review')
             with patch('hosted_worker.providers',return_value=(Provider(),None)):app.work_once()
-            self.assertEqual(app.get(rid)['state'],'APPROVED')
+            self.assertEqual(app.get(rid)['state'],'EXECUTING')
             with self.assertRaisesRegex(ValueError,'provider'):
                 app.command(rid,'execute',payload,'cannot-simulate-hosted')
 

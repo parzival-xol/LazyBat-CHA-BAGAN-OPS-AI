@@ -168,10 +168,113 @@ executable contracts. Both initial collection and queued `run-agent` use selecte
 ports; a successful factory swap alone is not a live deployment demonstration.
 The recorded local pipeline proof queries all three real backends.
 
+## Incident lifecycle, domain events and the read side
+
+The incident is the aggregate. Its status follows the Section 9 state machine.
+
+- **State pattern.** [`core/lifecycle.py`](../starter/core/lifecycle.py) has one
+  class per status. Each class lists its allowed next statuses, the semantic
+  event it raises on entry, and any guard. For example, RESOLVED needs a recorded
+  verification and a closure record, and PLANNING → VERIFYING needs an executed
+  action. `move()` is the only way to change status. Each call appends a
+  transition record and pending domain events to the report.
+- **Persistence choke point.** `Store.save()` refuses a report whose `state`
+  differs from its recorded lifecycle status. This means a status cannot be set
+  outside the state machine. Pending events are drained and published inside the
+  same SQLite transaction as the snapshot.
+- **Observer.** [`core/events.py`](../starter/core/events.py) defines the
+  Section 9 event names and an `EventBus`. The store subscribes two handlers:
+  - the audit projection, which writes the `domain_events` table;
+  - the notifier, which writes one outbox row per saved change.
+
+  A new subscriber needs no change to any publisher (see
+  `tests/test_lifecycle.py`).
+- **Refusals are events.** A refused command records `action_refused` or
+  `closure_refused` without changing the incident.
+- **CQRS read side.** `domain_history()` returns the typed events.
+  `lifecycle_view()` rebuilds the status by folding `status_changed` events
+  through the same state machine and reports whether the rebuilt status matches
+  the stored one.
+
+Section 9 lists the main forward path. These extra transitions are allowed and
+documented in `EXTENSIONS`, each with a reason:
+
+| From | To | Reason |
+|---|---|---|
+| PLANNING | VERIFYING | Re-observe an action that already ran |
+| AWAITING_APPROVAL, EXECUTING | PLANNING | The plan was edited |
+| An early status (DETECTED, ATTRIBUTING, ATTRIBUTED, NEEDS_REVIEW) | ESCALATED | Escalated early |
+| AWAITING_APPROVAL | ESCALATED | Approval timed out |
+| ATTRIBUTED, PLANNING | NEEDS_REVIEW | Corrected attribution |
+
+Older stored names map onto the Section 9 set when a report is loaded:
+
+| Old name | Section 9 status |
+|---|---|
+| OBSERVED | DETECTED |
+| APPROVED | EXECUTING |
+| AWAITING_VERIFICATION, READY_TO_CLOSE | VERIFYING |
+| CLOSED | RESOLVED |
+| REJECTED | NEEDS_REVIEW |
+
+Evidence files recorded before this change use the old names. The Git saga keeps
+its own statuses. `align_incident()` in [`core/saga.py`](../starter/core/saga.py)
+moves the incident along with the saga, one legal step at a time.
+
+The recovery ladder ([`core/ladder.py`](../starter/core/ladder.py)) gives every
+incident an ordered plan, using these steps in order:
+
+1. retry with backoff
+2. refresh
+3. circuit break
+4. fall back
+5. roll back
+6. quarantine
+7. escalate
+
+Each step carries an idempotency class, a reversibility assessment and a blast
+radius. Only idempotent, reversible steps that no safety check holds are
+auto-eligible. Restarting the failing service is never proposed.
+
+A rollback runs through the attributed-change proposal. Other steps run through
+the ladder executor in the same module, using these commands:
+
+1. `plan-step` selects a step. An operator may do this.
+2. `approve` or `reject` decides on it. A lead must do this, and approval is
+   bound to the step's digest.
+3. `execute` is queued and applied once by the worker. A replay records
+   `action_replayed`.
+4. `verify` checks two things separately: that the step's effect is observed
+   (cause removed), and that burn is at or under 1 (symptom resolved).
+5. `close` records the budget consumed and resolves the incident.
+
+`undo-step` applies the step's compensation and returns the incident to
+PLANNING. Each attempt has its own digest, so a re-run after an undo is a new
+effect.
+
+Each executor has a precondition check, a snapshot of the state before the
+step, an effect and a compensation. The snapshot is read from the incident's
+recorded mesh context.
+
+| Step | Example | Precondition | Effect (simulated) | Cause removed when |
+|---|---|---|---|---|
+| quarantine `remove_pod_from_endpoints` | E | One evidenced pod, replica evidence, the pod is in the serving set, a healthy peer remains | Pod removed from endpoints | `quarantined_pod_requests` is 0 |
+| fall back `shift_canary_weight_to_stable` | B | Canary failure evidence and exactly one active canary route matching the target, with weight above 0 | Canary weight set to 0 | `canary_requests` is 0 |
+| circuit break `reduce_retry_budget` | D | Measured retry amplification and an active retry budget | Retry attempts set to 0 | `retried_requests` is 0 |
+
+The plan now takes the fall-back target from the canary evidence and the
+circuit-break target from the attributed retry change, instead of fixed names.
+Escalation and steps without an executor stay recommendations, and `plan-step`
+refuses them by name. Severity uses
+the Section 3 labels (SEV-1, SEV-2, SEV-3, UNATTRIBUTED) and records a reason
+(`core/impact.py`).
+
 ## Persistence and safety limits
 
-The store writes a snapshot projection and its event in one transaction. Replay
-selects successive stored snapshots; it is not a complete domain-event reducer.
+The store writes a snapshot projection, its typed domain events and its outbox
+notification in one transaction. Snapshot replay (`/incidents/{id}/replay`)
+selects successive stored snapshots. The lifecycle status is also rebuilt from
+domain events, but the rest of the report is not event-sourced.
 Command-key reuse checks a canonical digest, returning the original result or
 refusing different arguments. Action queue insertion and incident history commit
 together. For simulated effects, the worker records the effect and delivery in

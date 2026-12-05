@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-import json
 from contextlib import contextmanager
 from pathlib import Path
 import sqlite3

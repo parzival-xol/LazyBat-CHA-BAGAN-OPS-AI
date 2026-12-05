@@ -145,7 +145,7 @@ class AdvancedScenariosTest(unittest.TestCase):
         self.assertGreaterEqual(len(report['input_warnings']), 2)
         self.assertEqual(report['attribution']['commit'], 'e7c0a11')
         self.assertFalse(report['executed'])
-        self.assertNotEqual(report['state'], 'CLOSED')
+        self.assertNotEqual(report['state'], 'RESOLVED')
 
     def test_identifiers_and_case_letter_do_not_choose_result(self):
         data = deepcopy(load_advanced('I'))
