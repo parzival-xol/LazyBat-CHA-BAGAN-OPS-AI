@@ -211,3 +211,39 @@ def compensate_saga(state, handlers):
         records.append(record)
         result["events"].append(dict(event="compensation", payload=deepcopy(record), status="ESCALATED"))
     return result
+
+
+# Incident status that corresponds to each Git saga status.
+SAGA_TO_INCIDENT = {"PLANNED": "PLANNING", "AWAITING_APPROVAL": "AWAITING_APPROVAL", "AWAITING_CI": "EXECUTING",
+                    "AWAITING_SYNC": "EXECUTING", "VERIFYING": "VERIFYING", "VERIFIED": "VERIFYING",
+                    "ESCALATED": "ESCALATED"}
+
+
+def align_incident(report, actor, reason):
+    """Move the incident lifecycle along with its Git saga, one legal step at a time."""
+    from . import lifecycle as lc
+    from .events import record
+    saga = report.get("git_saga") or {}
+    target = SAGA_TO_INCIDENT.get(saga.get("status"))
+    if not target:
+        return report
+    status = lc.current(report)
+    if status == lc.RESOLVED:
+        return report
+    if target == lc.ESCALATED:
+        return lc.move(report, lc.ESCALATED, actor, reason or "Git remediation failed; compensations queued.")
+    if status == lc.ESCALATED:
+        lc.move(report, lc.PLANNING, actor, "A human resumed the incident with a Git-native plan.")
+    elif status == lc.NEEDS_REVIEW:
+        lc.move(report, lc.ATTRIBUTING, actor, "Operator supplied a Git restoration for review.")
+    if lc.current(report) == lc.ATTRIBUTING:
+        lc.move(report, lc.ATTRIBUTED, actor, "Operator selected an evidence-supported restoration field.")
+    if lc.current(report) == lc.EXECUTING and target in (lc.PLANNING, lc.AWAITING_APPROVAL):
+        return report
+    if target == lc.PLANNING and lc.current(report) in (lc.AWAITING_APPROVAL, lc.PLANNING):
+        return report
+    lc.advance(report, target, actor, reason)
+    if saga.get("status") == "VERIFIED" and not report.get("recovery_verified"):
+        report["recovery_verified"] = True
+        record(report, "recovery_verified", actor, "Git remediation verified: cause removed, symptom resolved, hold satisfied.")
+    return report

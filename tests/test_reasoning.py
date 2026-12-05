@@ -105,11 +105,11 @@ class ReasoningTest(unittest.TestCase):
         self.assertEqual(self.report["audit_trail"][-2]["analysis"], failed_record)
 
     def test_closed_incident_only_recommends_review(self):
-        self.report["state"] = "CLOSED"
+        self.report["state"] = "RESOLVED"
         output = rules(context(self.report))
         self.assertEqual(output["recommendation"], "manual_review")
         analyze(self.report, self.config, "operator", "retrospective")
-        self.assertEqual(self.report["state"], "CLOSED")
+        self.assertEqual(self.report["state"], "RESOLVED")
 
     def test_f_cites_both_holds_and_describes_unexecuted_rollback(self):
         data = context(self.report)

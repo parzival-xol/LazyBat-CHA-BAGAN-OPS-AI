@@ -34,7 +34,7 @@ class ScenarioMTest(unittest.TestCase):
             self.assertEqual(set(executed["simulation"]["configuration"].values()), {"200"})
             verified = invoke("--verify", "--fixture-history", *target, *operator)
             self.assertEqual(verified["verification"]["reason"], "Cause removed, symptom persists.")
-            self.assertEqual(verified["state"], "AWAITING_VERIFICATION")
+            self.assertEqual(verified["state"], "PLANNING")
             self.assertTrue(verified["verification"]["configuration_verified"])
             self.assertFalse(verified["verification"]["customer_recovered"])
             self.assertEqual(verified["follow_up"]["state"], "AWAITING_APPROVAL")

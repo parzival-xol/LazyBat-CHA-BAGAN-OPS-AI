@@ -1,6 +1,5 @@
 """SQLite rolling-budget ledger; caller owns the transaction and incident journal."""
 from collections import defaultdict
-from datetime import timedelta
 import json
 import math
 

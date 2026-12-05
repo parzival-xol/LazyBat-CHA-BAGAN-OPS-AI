@@ -14,7 +14,6 @@ from urllib.error import HTTPError,URLError
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'starter'))
 from application import Application
-from adapters import BoundedHTTP
 from core.saga import new_saga,plan_git_remediation
 from hosted_integrations import GitHub
 from real_integration_lab import credentials,REPOSITORY,BRANCH

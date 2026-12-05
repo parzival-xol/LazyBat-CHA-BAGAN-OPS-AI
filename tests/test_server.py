@@ -32,7 +32,7 @@ class ServerTest(unittest.TestCase):
             incident=send('/incidents',dict(scenario='F'))
             rid=incident['report_id']
             decision=dict(actor='lead',role='team-lead',reason='reviewed',expected_plan_digest=incident['plan_digest'])
-            self.assertEqual(send(f'/incidents/{rid}/approve',decision)['state'],'APPROVED')
+            self.assertEqual(send(f'/incidents/{rid}/approve',decision)['state'],'EXECUTING')
             with self.assertRaises(HTTPError) as caught:send(f'/incidents/{rid}/approve',decision,'different')
             self.assertEqual(caught.exception.code,409)
             caught.exception.close()

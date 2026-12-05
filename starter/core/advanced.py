@@ -155,6 +155,7 @@ def investigate(data, config, stage=None):
     availability=report['slo_evaluation']['availability']
     report['availability'].update(page=any(t['fires'] is True for t in availability.get('tiers',[])),
                                   evaluation=availability)
+    annotate_counters(report, data, availability, objective)
     report['ejection_evidence']=ejections
     report['failure_modes']=failure_modes(spans)
     for waypoint in data['context'].get('waypoints',[]):
@@ -192,3 +193,22 @@ def investigate(data, config, stage=None):
             report.update(state='ESCALATED',refusal=dict(guard=refusal[0],reason=refusal[1],controllers=controllers),
                           reason=refusal[1]+' Propose a Git-native restoration instead.')
     return report
+
+
+def annotate_counters(report, data, availability, objective):
+    """Label what the counters can and cannot show: a destination proxy SLI, and absent canary or shedding."""
+    counters = data.get('counters') or []
+    proxy_window=next((t['short'] for t in availability.get('tiers',[]) if t.get('tier')==1),{})
+    if proxy_window.get('burn_rate') is not None and not proxy_window.get('no_data'):
+        # Destination-reported counters are a proxy SLI: shown, labelled, never treated as customer totals.
+        report['impact']['proxy']=dict(window=proxy_window.get('window','5m'),burn_5m=proxy_window['burn_rate'],
+            error_rate=proxy_window['burn_rate']*(1-objective),low_traffic=proxy_window.get('low_traffic',False),
+            source='istio_requests_total reporter=destination (payments-api)',customer_total=False,
+            scope='Destination-reported proxy SLI over the latest five minutes; not complete gateway-edge customer totals.')
+    labels=[c.get('labels',{}) for c in counters]
+    has_canary=any(l.get('subset')=='canary' or l.get('rollout')=='canary' for l in labels) or bool(data['context'].get('active_canary_routes'))
+    if not has_canary:
+        report['impact']['canary_health']=dict(requests=None,successful_requests=None,success_rate=None,present=False,
+            reason='No canary subset or rollout is labelled in this scenario.')
+    if not any(l.get('response_flags')=='RL' for l in labels):
+        report['impact'].update(shed_present=False,shed_reason='No rate-limit (RL) responses in these counters; UO is connection-pool overflow, not shedding.')

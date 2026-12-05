@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime,timezone
 
 from core.agent import digest
-from core.saga import advance_saga,compensate_saga
+from core.saga import advance_saga,compensate_saga,align_incident
 from hosted_integrations import GitHub,ArgoCD
 from store import LeaseLost
 from adapters import AdapterError,BoundedHTTP
@@ -141,7 +141,7 @@ def work_once(app):
                 controller.observe(saga['deployed_revision'])
                 verified=recovery(report,config,controller)
                 saga=advance_saga(saga,'verify',verified)
-                report.update(state='READY_TO_CLOSE',executed=True,git_verification=verified,verification_invalidated=False)
+                report.update(executed=True,git_verification=verified,verification_invalidated=False)
             else:raise ValueError('Provider observation is not available in this saga state')
         guard()
         with store.transaction() as db:
@@ -150,9 +150,10 @@ def work_once(app):
             if digest(store.get(rid,db))!=baseline:raise ValueError('Incident changed before recording hosted result')
             report['git_saga']=saga
             if saga['status'] in ('AWAITING_CI','AWAITING_SYNC'):
-                report.update(state='APPROVED',approval_required=False)
-            elif saga['status']=='VERIFYING':
-                report.update(state='AWAITING_VERIFICATION',executed=True,approval_required=False)
+                report.update(approval_required=False)
+            elif saga['status'] in ('VERIFYING','VERIFIED'):
+                report.update(executed=True,approval_required=False)
+            align_incident(report,payload.get('actor') or 'provider-api',f"Git saga {saga['status']} observed at the provider.")
             report['provider_observation']=dict(status='observed',source='provider-api',at=store.now())
             for key in reserved:db.execute("UPDATE provider_actions SET status='accepted' WHERE key=?",(key,))
             store.save(db,report,kind+'_provider_observed',dict(source='provider-api',actor=payload['actor'],role=payload['role'],reason=payload['reason']))

@@ -4,6 +4,9 @@ import json
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 
+from . import lifecycle as lc
+from .events import record as record_event
+
 
 def digest(plan):
     return hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
@@ -27,7 +30,8 @@ def expire(report, now=None):
         follow["state"] = "EXPIRED"
         follow["policy_changed_at"] = now.isoformat()
         follow["fixture_effective_at"] = report["verification"]["observation"]["window"]["end"]
-        report["state"] = "AWAITING_VERIFICATION"
+        report["recovery_verified"] = False
+        lc.move(report, lc.VERIFYING, "simulation-clock", "Load shedding expired; previous admission policy restored.")
         record(report, "load_shedding_expired", "simulation-clock",
                "Duration elapsed; restored previous admission policy.", now)
         return True
@@ -38,12 +42,14 @@ def transition(report, action, actor, reason, plan=None, now=None):
     now = now or datetime.now(timezone.utc)
     if not actor or not actor.strip() or not reason or not reason.strip():
         raise ValueError("Supply a non-empty --actor and --reason.")
-    if report["scenario"] != "M" or (report["state"] != "AWAITING_VERIFICATION"
-                                    and not (action == "undo" and report["state"] == "READY_TO_CLOSE")):
-        raise ValueError("Load shedding requires an open M incident awaiting recovery.")
     follow = report.get("follow_up")
-    if not follow:
-        raise ValueError("Verify persistent symptoms before planning load shedding.")
+    if not follow or not report.get("executed"):
+        raise ValueError("Verify persistent symptoms after an executed rollback before planning load shedding.")
+    state = lc.current(report)
+    permitted = {"plan": (lc.PLANNING, lc.AWAITING_APPROVAL, lc.EXECUTING), "approve": (lc.AWAITING_APPROVAL,),
+                 "reject": (lc.AWAITING_APPROVAL,), "execute": (lc.EXECUTING, lc.VERIFYING), "undo": (lc.VERIFYING,)}
+    if action in permitted and state not in permitted[action]:
+        raise ValueError(f"Load shedding {action} is not available while the incident is {state}.")
     if action == "plan":
         if follow["state"] not in ("AWAITING_APPROVAL", "APPROVED"):
             raise ValueError("This follow-up can no longer be edited.")
@@ -94,6 +100,27 @@ def transition(report, action, actor, reason, plan=None, now=None):
         else:
             raise ValueError("Unknown follow-up action.")
     report["simulation"]["customer_recovery"] = "unverified"
-    report["state"] = "AWAITING_VERIFICATION"
-    record(report, "load_shedding_"+action, actor.strip(), reason.strip(), now)
+    report["recovery_verified"] = False
+    actor, reason = actor.strip(), reason.strip()
+    if action == "plan":
+        if state == lc.EXECUTING:
+            lc.move(report, lc.PLANNING, actor, "Follow-up plan edited; its approval is revoked.")
+        if lc.current(report) == lc.PLANNING:
+            lc.move(report, lc.AWAITING_APPROVAL, actor, reason, plan=deepcopy(follow["plan"]))
+        record_event(report, "plan_proposed", actor, reason, ladder_level="circuit_break_single_route",
+                     plan=deepcopy(follow["plan"]), plan_digest=digest(follow["plan"]))
+    elif action == "approve":
+        lc.move(report, lc.EXECUTING, actor, reason, plan_digest=digest(follow["plan"]))
+    elif action == "reject":
+        record_event(report, "approval_rejected", actor, reason, plan_digest=digest(follow["plan"]))
+        lc.move(report, lc.PLANNING, actor, "Follow-up plan rejected; the executed rollback is kept.")
+    elif action == "execute":
+        record_event(report, "action_executed", actor, reason, before=follow["before"],
+                     after=report["simulation"]["admission_policy"], action="load_shedding",
+                     ladder_level="circuit_break_single_route", target=follow["plan"]["target"])
+        lc.move(report, lc.VERIFYING, actor, "Load shedding applied in simulation; waiting for recovery.")
+    elif action == "undo":
+        record_event(report, "action_executed", actor, reason, action="undo_load_shedding",
+                     before=dict(admission_policy="active"), after=report["simulation"]["admission_policy"])
+    record(report, "load_shedding_"+action, actor, reason, now)
     return report

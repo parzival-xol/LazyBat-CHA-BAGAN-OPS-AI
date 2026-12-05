@@ -88,13 +88,63 @@ python starter/scenario_a.py F --execute --report-id $reportId --actor "team-lea
 python starter/scenario_a.py F --show --report-id $reportId
 ```
 
-The report enters AWAITING_VERIFICATION. Closure requires successful recovery
-verification and a separate human decision. History records actors, rationales,
+The report enters VERIFYING. Closure (RESOLVED) requires a recorded successful
+recovery verification and a separate human decision. History records actors, rationales,
 evidence, plan digests and state transitions. Repeated action execution produces
 no additional simulated effect.
 
 See the [workflow guide](starter/README.md) for rejection, observation files,
 Prometheus verification, M load shedding, undo, expiry and model configuration.
+
+## Incident lifecycle and decision history
+
+Every incident follows the Section 9 status set: DETECTED, ATTRIBUTING,
+ATTRIBUTED, NEEDS_REVIEW, PLANNING, AWAITING_APPROVAL, EXECUTING, VERIFYING,
+RESOLVED and ESCALATED. The state machine in
+[`starter/core/lifecycle.py`](starter/core/lifecycle.py) is the only code that
+changes an incident's status. The store refuses to save a status set any other
+way. Each transition, and each refused command, is recorded as a typed domain
+event (incident_detected, cause_attributed, plan_proposed, action_executed,
+action_replayed, action_refused, recovery_verified, incident_resolved and the
+others in Section 9).
+
+| Situation | Status change |
+|---|---|
+| Failed verification | VERIFYING → PLANNING (a new plan or a fresh observation follows) |
+| Escalated incident taken back by a lead | ESCALATED → PLANNING with the `resume` command; the escalation reason is kept |
+| Errors return after closure | RESOLVED → ATTRIBUTING with the `reopen` command; the closure record is kept |
+| A new incident matches a closed one | It is linked as a recurrence |
+
+Read the history with `GET /incidents/{id}/events` (or `/history/{id}`) and the
+lifecycle, rebuilt from those events, with `GET /incidents/{id}/lifecycle`.
+Non-rollback ladder steps run through `plan-step`, `approve`, `execute`, `verify`
+and `close`, with `undo-step` to reverse them. These steps run end to end in
+simulation:
+
+- quarantine of a crash-looping replica (scenario E);
+- fall back from a failing canary (scenario B);
+- circuit break of amplifying retries (scenario D).
+Each incident also carries a recovery-ladder plan (least to most invasive) and a
+Section 3 severity label: SEV-1, SEV-2, SEV-3 or UNATTRIBUTED.
+
+### Demo roles
+
+Roles are labels sent with each command, not authentication.
+
+| Role | May do |
+|---|---|
+| `operator` | Investigate, run the agent, execute an approved plan, record verification, recompute the indicator, edit plans and correct attribution |
+| `team-lead`, `service-owner` | Everything an operator may do, plus approve, reject, change autonomy controls, resume an escalated incident and reopen a resolved one |
+
+### Resetting demo data
+
+Each CLI scenario writes `scenario-<letter>.sqlite3` in the folder where you run
+it, unless you pass `--db`. To start again, delete those files (and any `--db`
+file you named). The Docker deployment keeps its database in the
+`platform-data` volume. To clear it, stop the stack and remove that volume:
+`docker compose -f stack/docker-compose.platform.yml down -v`. Fixture data in
+`fixtures/` is read-only and is never modified, so the next run starts from the
+same inputs.
 
 ## Technology
 
@@ -169,8 +219,12 @@ environment are excluded from Git. A fresh clone creates its own demo reports.
 
 ## Current scope and limitations
 
-This implementation builds on the organizer's starter material and supplies local
-implementations/tests across R1–R17. The [checklist](docs/REQUIREMENT_EVIDENCE.md)
+This implementation builds on the organizer's starter material (the problem
+statement, fixtures, the monitoring stack under `stack/` and the starter
+skeleton) and supplies local implementations/tests across R1–R17. Third-party
+software is used through its published packages and images: PyYAML, React, Vite,
+Tailwind CSS, Recharts, lucide-react, nginx, OpenTelemetry Collector,
+Prometheus, Loki, Tempo, Grafana and Ollama, each under its own licence. The [checklist](docs/REQUIREMENT_EVIDENCE.md)
 records evidence and limits per requirement; it is not production certification
 or organizer acceptance. Full requirements and corrected readings are
 in the [problem statement](statement/CHA-BAGAN-OPS-AI-statement.pdf).

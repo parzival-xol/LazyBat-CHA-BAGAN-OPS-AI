@@ -39,6 +39,15 @@ def history(data):
     return candidates[0]
 
 
+def recorded_revert(data):
+    """True when the telemetry already contains a cut, its revert and a successful sync."""
+    try:
+        history(data)
+        return True
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def build(data, config):
     cut, revert, sync = history(data)
     target = cut["path"].split("/")[-1].removesuffix(".yaml")

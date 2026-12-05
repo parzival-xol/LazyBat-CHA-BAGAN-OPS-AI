@@ -63,8 +63,6 @@ def enrich(report, data):
         impact['attempts_per_failed_request'] = failed / failed_requests if failed_requests else None
     report['blast_radius'] = dict(services=sorted({r['service'] for r in rows if r['outcome'] == 'error'}),
                                  routes=impact['affected_routes'], pods=[])
-    # A short window alone cannot establish a paging tier.
-    report['severity'] = 'NEEDS_REVIEW' if (impact['burn_5m'] or 0) > 1 else 'SEV-3'
     report['evidence_bundle'] = deepcopy(dict(metrics=metrics, logs=data['log_lines'],
                                             spans=data['trace_spans'], changes=data['config_revisions']))
     crashed = [m for m in metrics if m['name'] == 'kube_pod_container_status_restarts_total' and m['value'] > 0]
@@ -89,3 +87,53 @@ def enrich(report, data):
                       reason='Recorded remediation failed to restore customer service; no automatic retry.')
         return True
     return False
+
+
+def page_threshold(config):
+    """Tier-1 burn factor from the configured ladder (14.4x by default)."""
+    tiers = [t for t in (config or {}).get('burn_rate_ladder', []) if isinstance(t, dict) and 'factor' in t]
+    return min(tiers, key=lambda t: t.get('tier', 99))['factor'] if tiers else 14.4
+
+
+def assign_severity(report, config):
+    """Severity from measured impact and burn rate, never from how loudly a service logs.
+
+    Labels are the Section 3 set only: SEV-1, SEV-2, SEV-3 and UNATTRIBUTED.
+    """
+    impact = report.get('impact') or {}
+    burn = impact.get('burn_5m')
+    threshold = page_threshold(config)
+    cause = report.get('attribution')
+    availability = report.get('availability') or {}
+    latency = report.get('latency') or {}
+    pods = (report.get('blast_radius') or {}).get('pods') or []
+    if report.get('replica_evidence') and pods:
+        severity, reason = 'SEV-2', f"Replica failure confined to {', '.join(pods)}; the other replicas serve normally."
+    elif burn is None:
+        if availability.get('page'):
+            severity, reason = 'SEV-1', 'A long and a short window both exceed a configured page tier.'
+        elif cause:
+            severity, reason = 'SEV-2', ('Evidence-linked degradation on destination counters; complete gateway-edge '
+                                         'counters are not supplied, so a page cannot be established.')
+        elif latency.get('violated'):
+            routes = ', '.join((report.get('blast_radius') or {}).get('routes') or []) or 'some routes'
+            severity, reason = 'SEV-2', f'Latency SLI breached on {routes}; the availability SLI does not page.'
+        elif report.get('failure_modes') or report.get('evidence_gaps') or report.get('incident_groups'):
+            severity, reason = 'UNATTRIBUTED', 'An anomaly was detected but the evidence does not support a specific cause.'
+        else:
+            severity, reason = 'SEV-3', 'No measured user-visible impact.'
+    elif burn > 1:
+        if not cause:
+            severity, reason = 'UNATTRIBUTED', (f'User-visible burn {burn:g}x at the edge, but the evidence does not support '
+                                                'a specific object, field and value.')
+        elif burn >= threshold:
+            severity, reason = 'SEV-1', (f'Short-window burn {burn:g}x is at or above the {threshold:g}x tier-1 page threshold. '
+                                         'The fixture does not cover the long window, so the page is provisional.')
+        else:
+            severity, reason = 'SEV-2', f'User-visible burn {burn:g}x is below the {threshold:g}x page threshold.'
+    elif report.get('canary_evidence') or (impact.get('canary_health') or {}).get('success_rate') == 0:
+        severity, reason = 'SEV-2', 'Degradation confined to the canary subset; the edge indicator is within the objective.'
+    else:
+        severity, reason = 'SEV-3', 'No measured user-visible impact above the objective.'
+    report.update(severity=severity, severity_reason=reason, severity_threshold=threshold)
+    return report

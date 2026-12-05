@@ -33,7 +33,7 @@ def run(data, config, stage=None):
         report['impact']=data['live_impact']
         report['blast_radius']=dict(services=['payments-api'] if report['impact'].get('errors',0)>0 else [],routes=[],pods=[])
         if not report.get('attribution') and report['impact'].get('burn_5m') is not None and report['impact']['burn_5m']<1:
-            report.update(state='OBSERVED',reason='Live gateway counters are within the configured objective.')
+            report.update(state='DETECTED',reason='Live gateway counters are within the configured objective.')
     report['input_sources']=data.get('input_sources',{})
     if 'requests' in data:
         report['service_indicators']={service:measure(data,config,service) for service,settings in config['services'].items() if settings.get('edge_path',True)}
@@ -165,7 +165,7 @@ def main():
                         raise ValueError('Operator control holds execution.')
                     observation = json.loads(args.observations.read_text(encoding="utf-8-sig")) if args.observations else None
                     if args.prometheus:
-                        if report["state"] not in ("AWAITING_VERIFICATION", "READY_TO_CLOSE"):
+                        if report["state"] not in ("VERIFYING", "PLANNING") or not report.get("executed"):
                             raise ValueError("Live verification requires an executed rollback awaiting verification.")
                         observation = collect(report, args.prometheus)
                     if action == "analyze":
